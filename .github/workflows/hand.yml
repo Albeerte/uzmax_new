@@ -1,0 +1,20 @@
+name: ESP32 12-servo HAND
+on:
+  push:
+    paths: ['hand/**', 'uzmax_server/agent/hand_serial.py', 'tests/*hand*', '.github/workflows/hand.yml']
+  pull_request:
+    paths: ['hand/**', 'uzmax_server/agent/hand_serial.py', 'tests/*hand*', '.github/workflows/hand.yml']
+jobs:
+  protocol:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: g++ -std=c++17 -Wall -Wextra -Werror -fsanitize=address,undefined tests/hand_core_test.cpp -o /tmp/hand-tests && /tmp/hand-tests
+      - run: python -m unittest discover -s tests -p test_hand_serial.py
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - run: node --test tests/hand_client.test.cjs

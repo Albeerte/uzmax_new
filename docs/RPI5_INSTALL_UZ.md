@@ -102,6 +102,8 @@ sudo reboot
 
 Qayta yoqqach `i2cdetect -y 1` da odatda `0x33` ko‘rinadi. Ilovada Thermal ON ni bosing. Termal modul ulanmagan bo‘lsa, boshqa funksiyalar ishlashda davom etadi.
 
+12 servo uchun alohida **[ESP32 USB firmware va boshqarish qo‘llanmasi](../hand/README_UZ.md)**: 8.4 V / 7.4 V quvvat, umumiy GND, ARM/STOP va aloqa watchdog’i.
+
 ## 6. AI HAT uchun ixtiyoriy STT
 
 Avval asosiy CPU yo‘lini tekshiring. HAT turiga mos HailoRT drayverini [Raspberry Pi rasmiy yo‘riqnomasi](https://www.raspberrypi.com/documentation/accessories/ai-hat-plus.html) bo‘yicha o‘rnating va `hailortcli fw-control identify` ishlashini tekshiring. Keyin:

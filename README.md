@@ -18,6 +18,8 @@ bash START_RPI5.sh
 
 Pi’ning o‘zidagi Chromium’da **http://127.0.0.1:1324/** ni oching. [Lokal versiya tafsilotlari](deploy/offline/README.md). Modellar bir marta yuklanadi, konvertatsiyalangan og‘irliklar GitHub Release’dan nazorat summasi bilan olinadi. Pi’da real apparat sinovi hali bajarilmagan; HAT tezlashtirish ixtiyoriy va CPU yo‘li mavjud. Standart Trixie/Python 3.13 ushbu pinlangan paketga mos emas.
 
+[12 servo — ESP32 USB orqali Pi 5’dan boshqarish](hand/README_UZ.md): yangi HAND v2 firmware, ARM/STOP, parallel silliq harakat va aloqa watchdog’i.
+
 Quyidagi API kalitlari bilan sozlash bo‘limlari alohida **cloud rejimi** uchun.
 
 UzMAX is a hospital reception robot for an infectious-diseases clinic. A single

@@ -1111,6 +1111,18 @@
     <!-- CENTER: Hand servos + Quick actions -->
     <div class="col">
       <div class="card">
+        <div class="card-head"><span class="card-title">USB · 12 servo · HAND v2</span></div>
+        <div class="card-body">
+          <p id="hand-safety-status" style="font-size:.82rem;margin-bottom:10px;">Harakat uchun ARM bosing. Yangi firmware quvvat yoqilganda harakat qilmaydi.</p>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button class="btn btn-green" onclick="handControl('HAND ARM')">ARM</button>
+            <button class="btn btn-red" onclick="handControl('HAND ESTOP')">STOP</button>
+            <button class="btn btn-ghost" onclick="handControl('HAND STATUS')">Holat</button>
+          </div>
+          <p style="font-size:.75rem;color:var(--muted);margin-top:8px;">STOP burchaklarni ushlab turadi. Ulanish yo‘qolsa 2 soniyada to‘xtaydi. Ko‘rsatilgan burchaklar buyurilgan holat, sensor o‘lchovi emas.</p>
+        </div>
+      </div>
+      <div class="card">
         <div class="card-head">
           <span class="card-title">✋ Right Hand  R1–R6</span>
           <div style="display:flex;gap:6px;">
@@ -4122,6 +4134,7 @@ const HLIMS ={
 };
 const AUTO_HOME_DELAY_MS = 20000;
 let autoHomeTimer = null;
+let handMotionGeneration = 0;
 
 function clampHandAngle(side,num,angle){
   const [mn,mx]=HLIMS[side][num-1];
@@ -4230,19 +4243,49 @@ async function handSrv(side,num,angle,id){
   srvTimers[id]=setTimeout(async()=>{
     const r=await fetch('/api/hand/move',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({hand:side,servo:num,angle:parseInt(angle)})});
     const d=await r.json();
-    addLog(`${side} ${num} ${angle}`,d.ok?'tx':'err');
+    addLog(d.ok?`${side} ${num} ${angle}`:d.response||d.message||'HAND error',d.ok?'tx':'err');
   },120);
 }
 
 async function applyHandAngles(side,angles,label){
+  const generation=handMotionGeneration;
   for(let i=1;i<=6;i++){
+    if(generation!==handMotionGeneration) return false;
     const k=`${side}${i}`;
     const angle=clampHandAngle(side,i,angles[i-1]);
     setHandVisual(k,angle);
-    await fetch('/api/hand/move',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({hand:side,servo:i,angle})});
+    const response=await fetch('/api/hand/move',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({hand:side,servo:i,angle})});
+    const result=await response.json();
+    if(!result.ok){ addLog(result.response||result.message||'HAND error','err'); return false; }
     await new Promise(r=>setTimeout(r,60));
   }
   addLog(`${side} ${label}`,'ok');
+  return true;
+}
+
+async function handControl(command){
+  if(['HAND STOP','HAND ESTOP','HAND DISARM'].includes(command)){
+    handMotionGeneration++;
+    clearAutoHome();
+    for(const timer of Object.values(srvTimers)) clearTimeout(timer);
+  }
+  try {
+    const response=await fetch('/api/hand/command',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({command})});
+    const result=await response.json();
+    let message=result.response||result.message||'HAND error';
+    if(result.ok && message.startsWith('STATUS:')){
+      const status=JSON.parse(message.slice(7));
+      message=`${status.state} · ${status.reason} · ${status.speed_dps}°/s`;
+      for(const joint of status.joints) setHandVisual(joint.id,Math.round(joint.angle));
+    }
+    document.getElementById('hand-safety-status').textContent=message;
+    addLog(message,result.ok?'ok':'err');
+    return result.ok;
+  } catch(error){
+    document.getElementById('hand-safety-status').textContent='HAND aloqa xatosi';
+    addLog(String(error),'err');
+    return false;
+  }
 }
 
 function clearAutoHome(){
@@ -4268,8 +4311,9 @@ async function homeHand(side){
 
 async function homeAllHands(label='home'){
   clearAutoHome();
-  await applyHandAngles('R',HDEFS.R,label);
-  await applyHandAngles('L',HDEFS.L,label);
+  const generation=handMotionGeneration;
+  if(await applyHandAngles('R',HDEFS.R,label) && generation===handMotionGeneration)
+    await applyHandAngles('L',HDEFS.L,label);
 }
 
 async function preset(side,type){
@@ -4310,7 +4354,9 @@ function parseGestureCommands(text){
 }
 
 async function runGestureSteps(steps, label){
+  const generation=handMotionGeneration;
   for (const step of steps) {
+    if(generation!==handMotionGeneration) return false;
     if (step.wait !== undefined) {
       await new Promise(r=>setTimeout(r, step.wait));
       continue;
@@ -4318,19 +4364,21 @@ async function runGestureSteps(steps, label){
     const res = await fetch(step.e,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(step.b)});
     const data = await res.json().catch(()=>({ok:false}));
     addLog(step.label || label, data.ok ? 'tx' : 'err');
+    if(!data.ok) return false;
     await new Promise(r=>setTimeout(r,100));
   }
+  return generation===handMotionGeneration;
 }
 
 async function gesture(name){
   const acts={
     hello:[ {e:'/api/head/command',b:{command:'HEAD SERVO 60'}}, {wait:250}, {e:'/api/head/command',b:{command:'HEAD SERVO 90'}}, {e:'/api/hand/move',b:{hand:'R',servo:1,angle:90}}, {e:'/api/hand/move',b:{hand:'R',servo:2,angle:120}} ],
     open: [ {e:'/api/hand/move',b:{hand:'R',servo:1,angle:90}}, {e:'/api/hand/move',b:{hand:'R',servo:2,angle:180}}, {e:'/api/hand/move',b:{hand:'L',servo:1,angle:100}}, {e:'/api/hand/move',b:{hand:'L',servo:2,angle:0}} ],
-    fist: [ ...[1,2,3,4,5,6].map(s=>({e:'/api/hand/move',b:{hand:'R',servo:s,angle:0}})), ...[1,2,3,4,5,6].map(s=>({e:'/api/hand/move',b:{hand:'L',servo:s,angle:0}})) ],
-    wave: [ {e:'/api/hand/move',b:{hand:'R',servo:1,angle:30}} ],
+    fist: [ {e:'/api/hand/move',b:{hand:'R',servo:5,angle:110}}, {e:'/api/hand/move',b:{hand:'R',servo:6,angle:110}}, {e:'/api/hand/move',b:{hand:'L',servo:5,angle:60}}, {e:'/api/hand/move',b:{hand:'L',servo:6,angle:0}} ],
+    wave: [ {e:'/api/hand/move',b:{hand:'R',servo:1,angle:105}}, {wait:1500}, {e:'/api/hand/move',b:{hand:'R',servo:1,angle:90}} ],
     nod:  [ {e:'/api/head/command',b:{command:'HEAD SERVO 75'}}, {wait:180}, {e:'/api/head/command',b:{command:'HEAD SERVO 105'}}, {wait:180}, {e:'/api/head/command',b:{command:'HEAD SERVO 90'}} ],
   };
-  await runGestureSteps((acts[name]||[]).map(s=>({...s,label:name})), name);
+  if(!await runGestureSteps((acts[name]||[]).map(s=>({...s,label:name})), name)) return;
   addLog('gesture: '+name,'ok');
   scheduleAutoHome();
 }
@@ -4383,7 +4431,7 @@ async function runCustomGesture(index){
   const item = getCustomGestures()[index];
   if (!item) return;
   try {
-    await runGestureSteps(parseGestureCommands(item.commands), item.name);
+    if(!await runGestureSteps(parseGestureCommands(item.commands), item.name)) return;
     addLog('gesture: '+item.name,'ok');
     scheduleAutoHome();
   } catch(e) {
@@ -4409,7 +4457,7 @@ async function rawSend(){
   let ep='/api/raw', body={device:dev,command:cmd};
   if (dev==='hand'){
     const p=cmd.trim().split(/\s+/);
-    if (p.length>=3){
+    if (/^[RL]$/i.test(p[0]) && p.length===3){
       ep='/api/hand/move';
       body={hand:p[0].toUpperCase(),servo:parseInt(p[1]),angle:parseInt(p[2])};
     }

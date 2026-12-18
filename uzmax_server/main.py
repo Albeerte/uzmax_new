@@ -83,6 +83,7 @@ from agent.local_config import offline_enabled, local_voice_enabled, model_root
 from agent.llm import OpenAIClient, safe_error
 from agent.face_encoder import FaceEncoder
 from agent.face_store import FaceVectorStore
+from agent.hand_serial import HandLink
 from hospital_robot import get_patients as get_hospital_patients
 from hospital_robot import get_visits as get_hospital_visits
 from hospital_robot import init_db as init_hospital_robot_db
@@ -637,7 +638,17 @@ async def lifespan(_app: FastAPI):
         load_registered_faces()
     except Exception as exc:
         logger.warning("Face bootstrap skipped: %s", exc)
-    yield
+    hand_heartbeat = asyncio.create_task(_hand_heartbeat_loop())
+    try:
+        yield
+    finally:
+        hand_heartbeat.cancel()
+        try:
+            await hand_heartbeat
+        except asyncio.CancelledError:
+            pass
+        if _serial_status("hand")["connected"]:
+            await asyncio.to_thread(_serial_send, "hand", "HAND STOP")
 
 
 app = FastAPI(title="RoboMed Server", lifespan=lifespan)
@@ -670,6 +681,28 @@ _devices: dict[str, dict] = {
     "head": {"ser": None, "port": None, "lock": threading.Lock()},
     "move": {"ser": None, "port": None, "lock": threading.Lock()},
 }
+
+
+def _hand_link():
+    dev = _devices["hand"]
+    with dev["lock"]:
+        ser = dev["ser"]
+        if ser is None or not ser.is_open:
+            raise RuntimeError("HAND is not connected")
+        if dev.get("link") is None or dev["link"].serial is not ser:
+            dev["link"] = HandLink(ser, lock=dev["lock"])
+        return dev["link"]
+
+
+async def _hand_heartbeat_loop():
+    while True:
+        await asyncio.sleep(.4)
+        link = _devices["hand"].get("link")
+        if link and link.armed:
+            try:
+                await asyncio.to_thread(link.heartbeat)
+            except Exception as exc:
+                logger.warning("HAND heartbeat failed: %s", exc)
 
 
 def _serial_error_message(port: str, exc: Exception) -> str:
@@ -708,7 +741,7 @@ def _serial_connect(device: str, port: str) -> dict:
             except Exception:
                 pass
         try:
-            dev["ser"]  = serial.Serial(port, SERIAL_BAUD, timeout=1)
+            dev["ser"]  = serial.Serial(port, SERIAL_BAUD, timeout=.05, write_timeout=1)
             dev["port"] = port
             time.sleep(2)
             logger.info("[SERIAL] %s connected → %s", device.upper(), port)
@@ -733,7 +766,7 @@ def _serial_auto_connect() -> dict:
         port_name = port_info.device
         ser = None
         try:
-            ser = serial.Serial(port_name, SERIAL_BAUD, timeout=1)
+            ser = serial.Serial(port_name, SERIAL_BAUD, timeout=.05, write_timeout=1)
             time.sleep(2)
             ser.write(b"PING\n")
             time.sleep(0.35)
@@ -810,6 +843,11 @@ def _serial_auto_connect() -> dict:
 
 
 def _serial_send(device: str, command: str) -> tuple[bool, str]:
+    if device == "hand":
+        try:
+            return True, _hand_link().exchange(command)
+        except Exception as exc:
+            return False, str(exc)
     dev  = _devices[device]
     with dev["lock"]:
         ser = dev["ser"]
@@ -966,11 +1004,17 @@ def _normalize_move_command(command: str) -> str:
 
 def _serial_disconnect(device: str):
     dev = _devices[device]
+    if device == "hand" and dev.get("link") and dev["ser"] and dev["ser"].is_open:
+        try:
+            dev["link"].exchange("HAND STOP")
+        except Exception:
+            pass
     with dev["lock"]:
         if dev["ser"] and dev["ser"].is_open:
             dev["ser"].close()
         dev["ser"]  = None
         dev["port"] = None
+        dev.pop("link", None)
 
 
 def _serial_status(device: str) -> dict:
@@ -1040,6 +1084,9 @@ def _firmware_compile_upload(target: str, port: str, code: str, fqbn: str, compi
     sketch_dir.mkdir(parents=True, exist_ok=True)
     build_dir.mkdir(parents=True, exist_ok=True)
     (sketch_dir / f"{sketch_name}.ino").write_text(code, encoding="utf-8")
+    if target == "hand":
+        for header in ("hand_config.h", "hand_core.h"):
+            shutil.copy2(PROJECT_ROOT / "hand" / header, sketch_dir / header)
 
     compile_result = _run_arduino_command([
         "compile",
@@ -1108,7 +1155,13 @@ def _firmware_write_versions(target: str, versions: list[dict]) -> None:
 def _firmware_canonical_code(target: str) -> str:
     target = _firmware_assert_target(target)
     path = FIRMWARE_SKETCHES[target]
-    return path.read_text(encoding="utf-8") if path.exists() else ""
+    code = path.read_text(encoding="utf-8") if path.exists() else ""
+    if target == "hand" and '#include "hand_core.h"' in code:
+        config = path.with_name("hand_config.h").read_text(encoding="utf-8").replace("#pragma once", "")
+        core = path.with_name("hand_core.h").read_text(encoding="utf-8").replace("#pragma once", "")
+        core = core.replace('#include "hand_config.h"', config)
+        code = code.replace('#include "hand_core.h"', core)
+    return code
 
 
 def _firmware_find_version(target: str, version_id: str) -> dict | None:
@@ -1177,7 +1230,7 @@ def firmware_sketches():
         exists = path.exists()
         versions = _firmware_read_versions(target)
         latest = versions[0] if versions else None
-        canonical_code = path.read_text(encoding="utf-8") if exists else ""
+        canonical_code = _firmware_canonical_code(target)
         sketches[target] = {
             "target": target,
             "path": str(path),
@@ -1307,8 +1360,11 @@ async def hand_move(payload: dict):
     """
     try:
         hand = str(payload.get("hand", "R")).upper()
+        for field in ("servo", "angle"):
+            if field in payload and (isinstance(payload[field], bool) or not re.fullmatch(r"[0-9]{1,3}", str(payload[field]))):
+                raise ValueError("Integer required")
         servo = int(payload.get("servo", 1))
-        angle = max(0, min(180, int(payload.get("angle", 90))))
+        angle = int(payload.get("angle", 90))
     except (TypeError, ValueError):
         return JSONResponse({"ok": False, "message": "Servo and angle must be numbers"}, status_code=400)
 
@@ -1316,12 +1372,52 @@ async def hand_move(payload: dict):
         return JSONResponse({"ok": False, "message": "Invalid hand or servo"}, status_code=400)
 
     min_angle, max_angle = HAND_SERVO_LIMITS[hand][servo]
-    angle = max(min_angle, min(max_angle, angle))
+    if not min_angle <= angle <= max_angle:
+        return JSONResponse({"ok": False, "message": f"{hand}{servo}: allowed {min_angle}..{max_angle} degrees"}, status_code=400)
 
     cmd = f"{hand} {servo} {angle}"
     ok, resp = await asyncio.to_thread(_serial_send, "hand", cmd)
     return JSONResponse({"ok": ok, "sent": cmd, "response": resp,
                          "connected": _serial_status("hand")["connected"]})
+
+
+@app.get("/api/hand/status")
+async def hand_status():
+    ok, reply = await asyncio.to_thread(_serial_send, "hand", "HAND STATUS")
+    data = None
+    if ok and reply.startswith("STATUS:"):
+        data = json.loads(reply[len("STATUS:"):])
+    return {"ok": ok, "status": data, "response": reply,
+            "connected": _serial_status("hand")["connected"]}
+
+
+@app.post("/api/hand/pose")
+async def hand_pose(payload: dict):
+    angles = payload.get("angles")
+    duration = payload.get("duration_ms", 1500)
+    if not isinstance(angles, list) or len(angles) != 12 or any(type(value) is not int for value in angles) or type(duration) is not int or not 20 <= duration <= 60000:
+        return JSONResponse({"ok": False, "message": "12 integer angles R1..R6,L1..L6 and duration_ms 20..60000 required"}, status_code=400)
+    for index, angle in enumerate(angles):
+        side, joint = ("R" if index < 6 else "L"), index % 6 + 1
+        low, high = HAND_SERVO_LIMITS[side][joint]
+        if not low <= angle <= high:
+            return JSONResponse({"ok": False, "message": f"{side}{joint}: allowed {low}..{high} degrees"}, status_code=400)
+    command = f"HAND FRAME {duration} " + " ".join(map(str, angles))
+    ok, reply = await asyncio.to_thread(_serial_send, "hand", command)
+    return {"ok": ok, "sent": command, "response": reply,
+            "connected": _serial_status("hand")["connected"]}
+
+
+@app.post("/api/hand/command")
+async def hand_command(payload: dict):
+    command = " ".join(str(payload.get("command", "")).upper().split())
+    allowed = {"HAND ARM", "HAND STOP", "HAND ESTOP", "HAND DISARM", "HAND STATUS",
+               "HAND HOME", "HAND HOME R", "HAND HOME L", "HAND HOME ALL"}
+    if command not in allowed and not re.fullmatch(r"HAND SPEED (?:[5-9]|[1-8][0-9]|90)", command):
+        return JSONResponse({"ok": False, "message": "Unsupported hand command"}, status_code=400)
+    ok, reply = await asyncio.to_thread(_serial_send, "hand", command)
+    return {"ok": ok, "sent": command, "response": reply,
+            "connected": _serial_status("hand")["connected"]}
 
 
 @app.post("/api/head/command")
