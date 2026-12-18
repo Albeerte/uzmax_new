@@ -23,6 +23,10 @@ Yoki ZIP arxivni qurilmaning foydalanuvchi katalogiga oching. Model fayllari `mo
 
 Trixie’da tizim Python’i 3.13 bo‘lsa, installer shaxsiy CPython 3.11 muhitini `.runtime/python` ichida tayyorlaydi. Mos bo‘lmagan eski `.venv` zaxiralanadi. Operatsion tizimni qayta yozish shart emas.
 
+Yuklash paytida foiz, yuklangan hajm va tezlik ko‘rinadi. `Verifying` nazorat summasi tekshirilayotganini, `Ready` esa fayl tayyorligini bildiradi. Uzbek STT modeli taxminan 190 MB; undan keyin kattaroq LLM modellari ham yuklanadi. O‘rnatish yakunidagi `Ready. Start with ...` yozuvini kuting.
+
+Eski installer faqat `Downloading ...` deb turishi mumkin. Boshqa terminalda `ls -lh ~/robomed/models/offline/stt/ggml-small-uzbek-q5_1.bin.partial` buyrug‘ini takrorlang: hajm oshayotgan bo‘lsa yuklash davom etmoqda. Tarmoq uzilganidan keyin `bash INSTALL_RPI5.sh` ni qayta bajaring: tekshirilgan modellar qayta yuklanmaydi, `.partial` fayllari server qo‘llasa qolgan joyidan davom etadi.
+
 Pi uchun
 
 ```bash

@@ -73,6 +73,38 @@ class ProvisioningTests(unittest.TestCase):
             prepare.download(self.item, self.output)
         self.assertEqual((self.output / self.item["target"]).read_bytes(), self.payload)
 
+    def test_download_reports_intermediate_progress_and_verification(self):
+        payload = b"x" * (3 * 65536)
+        item = dict(self.item, sha256=hashlib.sha256(payload).hexdigest())
+        output = io.StringIO()
+        with patch.object(prepare.urllib.request, "urlopen", return_value=Reply(
+                payload, headers={"Content-Length": str(len(payload))})), \
+                patch.object(prepare.time, "monotonic", side_effect=range(100)), \
+                patch("sys.stdout", output):
+            prepare.download(item, self.output)
+        log = output.getvalue()
+        self.assertIn("33.3%", log)
+        self.assertIn("100.0%", log)
+        self.assertIn("MiB/s", log)
+        self.assertIn("Verifying", log)
+        self.assertIn("Ready " + item["target"], log)
+        self.assertEqual((self.output / item["target"]).read_bytes(), payload)
+
+    def test_resume_progress_counts_previously_downloaded_bytes(self):
+        temporary = self.output / "llm/model.gguf.partial"
+        temporary.parent.mkdir()
+        temporary.write_bytes(self.payload[:5])
+        output = io.StringIO()
+        with patch.object(prepare.urllib.request, "urlopen", return_value=Reply(
+                self.payload[5:], 206, {"Content-Range": f"bytes 5-{len(self.payload)-1}/{len(self.payload)}"})), \
+                patch("sys.stdout", output):
+            prepare.download(self.item, self.output)
+        log = output.getvalue()
+        self.assertIn("Resuming", log)
+        self.assertIn(f"{5 / len(self.payload):.1%}", log)
+        self.assertIn("100.0%", log)
+        self.assertEqual((self.output / self.item["target"]).read_bytes(), self.payload)
+
     def test_completed_partial_is_verified_before_network_access(self):
         temporary = self.output / "llm/model.gguf.partial"
         temporary.parent.mkdir()

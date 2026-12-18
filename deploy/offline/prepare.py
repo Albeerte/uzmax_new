@@ -21,6 +21,33 @@ def digest(path):
     return hasher.hexdigest()
 
 
+def copy_download(response, destination, offset, total):
+    """Show live progress; read1 also reports data on slower connections."""
+    started = last_report = time.monotonic()
+    downloaded = offset
+
+    def report(now):
+        size = f"{downloaded / 1048576:.1f} MiB"
+        if total:
+            size = f"{downloaded / total:.1%} | {downloaded / 1048576:.1f}/{total / 1048576:.1f} MiB"
+        speed = (downloaded - offset) / max(now - started, 0.001) / 1048576
+        print(f"  {size} | {speed:.2f} MiB/s", flush=True)
+
+    report(started)
+    read = getattr(response, "read1", response.read)
+    while True:
+        block = read(65536)
+        if not block:
+            break
+        destination.write(block)
+        downloaded += len(block)
+        now = time.monotonic()
+        if now - last_report >= 1:
+            report(now)
+            last_report = now
+    report(time.monotonic())
+
+
 def download(item, output):
     target = output / item["target"]
     target.parent.mkdir(parents=True, exist_ok=True)
@@ -43,24 +70,38 @@ def download(item, output):
             headers["Range"] = f"bytes={offset}-"
         request = urllib.request.Request(url, headers=headers)
         try:
+            print(f"Connecting (attempt {attempt + 1}/3)", flush=True)
             with urllib.request.urlopen(request, timeout=90) as response:
                 resumed = offset and response.status == 206
                 if resumed and not response.headers.get("Content-Range", "").startswith(f"bytes {offset}-"):
                     raise RuntimeError("Invalid download resume response: " + item["target"])
+                initial = offset if resumed else 0
+                total = item.get("bytes", 0)
+                try:
+                    if resumed:
+                        total = int(response.headers.get("Content-Range", "").rsplit("/", 1)[-1])
+                    elif response.headers.get("Content-Length"):
+                        total = int(response.headers["Content-Length"])
+                except ValueError:
+                    pass
+                if resumed:
+                    print("Resuming", item["target"], flush=True)
                 with temporary.open("ab" if resumed else "wb") as destination:
-                    shutil.copyfileobj(response, destination, 1024 * 1024)
+                    copy_download(response, destination, initial, total)
             break
         except OSError as exc:
             if isinstance(exc, urllib.error.HTTPError) and exc.code == 416:
                 temporary.unlink(missing_ok=True)
             if attempt == 2:
                 raise
-            print("Retrying download", item["target"], flush=True)
+            print(f"Retrying download {item['target']}: {exc}", flush=True)
             time.sleep(2 ** attempt)
+    print("Verifying", item["target"], flush=True)
     if item.get("sha256") and digest(temporary) != item["sha256"]:
         temporary.unlink()
         raise RuntimeError("Model checksum mismatch: " + item["target"])
     temporary.replace(target)
+    print("Ready", item["target"], flush=True)
 
 
 def prepare_faces(manifest, output, source):
