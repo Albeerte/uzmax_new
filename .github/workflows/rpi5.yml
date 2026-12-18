@@ -13,7 +13,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '20'
-      - run: python -m pip install numpy scipy httpx==0.27.2 openai python-dotenv fastapi
+      - run: python -m pip install numpy scipy httpx==0.27.2 openai python-dotenv fastapi requests
       - name: Validate Linux shell scripts
         run: find deploy/offline scripts/rpi -name '*.sh' -exec bash -n {} \; && bash -n INSTALL_RPI5.sh && bash -n START_RPI5.sh
       - name: Test provisioning, local voice, knowledge bridge and access rules
