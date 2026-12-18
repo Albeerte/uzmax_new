@@ -91,5 +91,17 @@ class HandSerialTests(unittest.TestCase):
         for command in ["HAND ARM\nR 1 120", "@42 HAND ARM", "HAND\0 ARM", "x" * 180]:
             with self.assertRaises(ValueError): link.exchange(command)
 
+    def test_wrong_ack_kind_cannot_confirm_arm(self):
+        usb = FakeUSB(); link = HandLink(usb)
+        link.exchange("PING")
+        original = usb.write
+        def wrong(data):
+            original(data)
+            usb.pending = usb.pending.replace(b"OK:ARM", b"OK:MOVE duration_ms=1200")
+        usb.write = wrong
+        with self.assertRaisesRegex(HandProtocolError, "does not match"):
+            link.exchange("HAND ARM")
+        self.assertFalse(link.armed)
+
 
 if __name__ == "__main__": unittest.main()

@@ -79,7 +79,7 @@ bash START_RPI5.sh
 5. Avval bitta servoni kichik qadam bilan sinang, masalan R1 `90 → 95`, keyin qolganlarini bittalab tekshiring. Birinchi faollashtirishda fizik pozitsiya o‘qilmaydi: servo dastlabki buyurilgan holatga tez qaytishi mumkin. Dasturiy silliqlash buni kafolatli yo‘qota olmaydi.
 6. **STOP** harakatni muzlatadi va yangi harakatlarni bloklaydi. Qayta yurish uchun yana ARM kerak. Presetlarni mexanik chegaralar tekshirilgach ishlating.
 
-Pi serveri ARM holatida har 0.4 soniyada status/heartbeat yuboradi. USB uzilsa/server to‘xtasa, ESP32 oxirgi aloqadan **2 soniya** o‘tib yo‘llarni muzlatadi, oxirgi PWM’ni ushlaydi va qayta ARM talab qiladi. Bu to‘siq/stall sensori yoki sertifikatlangan apparat E-stop emas. Brauzerni yopish serverni to‘xtatmaydi; chiqishdan oldin STOP bosing.
+Pi serveri ARM holatida har 0.4 soniyada status/heartbeat yuboradi. **ESP32 quvvatda qolib**, server yoki serial aloqa to‘xtasa, oxirgi aloqadan **2 soniya** o‘tib yo‘llarni muzlatadi, oxirgi PWM’ni ushlaydi va qayta ARM talab qiladi. ESP32 faqat USB’dan quvvatlanayotgan holatda kabel uzilsa uning quvvati ham ketadi: watchdog ishlay olmaydi, PWM yo‘qoladi va qo‘lni ushlab turish kafolatlanmaydi. USB quvvati yo‘qolganda ham ushlash talab etilsa, ESP32 uchun mustaqil 5 V va USB VBUS’ga teskari tok bermaydigan quvvat sxemasi kerak; plata sxemasi tekshirilmasdan VIN va USB’ni parallel ulamang. Bu to‘siq/stall sensori yoki sertifikatlangan apparat E-stop emas. Brauzerni yopish serverni to‘xtatmaydi; chiqishdan oldin STOP bosing.
 
 `HAND DISARM` PWM’ni o‘chiradi: qo‘l og‘irlikda tushishi mumkin, faqat tayanchda ishlating. Statusdagi burchak **buyurilgan holat taxmini**, enkoder o‘lchovi emas; urilish yoki stall aniqlanmaydi.
 

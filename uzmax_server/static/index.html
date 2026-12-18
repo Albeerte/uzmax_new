@@ -1119,7 +1119,7 @@
             <button class="btn btn-red" onclick="handControl('HAND ESTOP')">STOP</button>
             <button class="btn btn-ghost" onclick="handControl('HAND STATUS')">Holat</button>
           </div>
-          <p style="font-size:.75rem;color:var(--muted);margin-top:8px;">STOP burchaklarni ushlab turadi. Ulanish yo‘qolsa 2 soniyada to‘xtaydi. Ko‘rsatilgan burchaklar buyurilgan holat, sensor o‘lchovi emas.</p>
+          <p style="font-size:.75rem;color:var(--muted);margin-top:8px;">ESP32 quvvatda qolsa, aloqa yo‘qolganda 2 soniyada to‘xtaydi. USB quvvati ham uzilsa qo‘l bo‘shashi mumkin. Burchaklar buyurilgan holat, sensor o‘lchovi emas.</p>
         </div>
       </div>
       <div class="card">
@@ -4320,8 +4320,7 @@ async function preset(side,type){
   const angles = type==='open'
     ? HDEFS[side]
     : (side==='R'?[180,0,180,180,110,110] :[0,90,0,180,60,0]);
-  await applyHandAngles(side,angles,type);
-  scheduleAutoHome();
+  if(await applyHandAngles(side,angles,type)) scheduleAutoHome();
 }
 
 

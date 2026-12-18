@@ -1,5 +1,6 @@
 """RoboMed HAND v2 USB protocol. One writer, tagged ACKs, no motion replay."""
 import json
+import secrets
 import threading
 import time
 
@@ -13,7 +14,8 @@ class HandLink:
         self.serial = serial_port
         self.lock = lock or threading.Lock()
         self.timeout = timeout
-        self.sequence = 0
+        # A newly opened client must not reuse IDs left in a USB receive buffer.
+        self.sequence = secrets.randbelow(900000000) + 10000000
         self.verified = False
         self.armed = False
         self.status = None
@@ -59,6 +61,15 @@ class HandLink:
                         raise HandProtocolError("Install RoboMed HAND v2 firmware first")
                     self.verified = True
                 reply = self._request(command)
+                words = command.split()
+                verb = words[1] if words[0] == "HAND" and len(words) > 1 else words[0]
+                expected = {"PING": "DEVICE:HAND;", "STATUS": "STATUS:", "ARM": "OK:ARM",
+                    "STOP": "OK:STOP", "ESTOP": "OK:ESTOP", "DISARM": "OK:DISARM",
+                    "HB": "OK:HB", "SPEED": "OK:SPEED ", "HOME": "OK:MOVE ",
+                    "FRAME": "OK:MOVE ", "R": "OK:MOVE ", "L": "OK:MOVE ",
+                    "SEED": "OK:SEED", "HELP": "OK:HELP "}.get(verb)
+                if not expected or not reply.startswith(expected):
+                    raise HandProtocolError("HAND reply does not match the command")
                 if reply.startswith("STATUS:"):
                     status = json.loads(reply[len("STATUS:"):])
                     if status.get("protocol") != 2 or not isinstance(status.get("joints"), list) or len(status["joints"]) != 12:
