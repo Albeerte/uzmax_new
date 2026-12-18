@@ -5,6 +5,7 @@ import io
 from pathlib import Path
 import tempfile
 import unittest
+import zipfile
 from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -89,6 +90,33 @@ class ProvisioningTests(unittest.TestCase):
         with patch.object(prepare.urllib.request, "urlopen", side_effect=[error, Reply(self.payload)]), patch.object(prepare.time, "sleep"):
             prepare.download(self.item, self.output)
         self.assertEqual((self.output / self.item["target"]).read_bytes(), self.payload)
+
+    def test_empty_face_cache_downloads_and_extracts_only_verified_models(self):
+        archive = io.BytesIO()
+        with zipfile.ZipFile(archive, "w") as package:
+            package.writestr("det_500m.onnx", b"detector")
+            package.writestr("w600k_mbf.onnx", b"recognizer")
+            package.writestr("../not-a-model.txt", b"ignored")
+        contents = archive.getvalue()
+        manifest = {"face_pack": {"url": "https://example.test/buffalo_s.zip", "target": "face/buffalo_s.zip",
+                                  "sha256": hashlib.sha256(contents).hexdigest()},
+                    "face_files": {"det_500m.onnx": hashlib.sha256(b"detector").hexdigest(),
+                                   "w600k_mbf.onnx": hashlib.sha256(b"recognizer").hexdigest()}}
+        folder = self.output / "face/models/buffalo_s"
+        folder.mkdir(parents=True)
+        with patch.object(prepare.urllib.request, "urlopen", return_value=Reply(contents)):
+            prepare.prepare_faces(manifest, self.output, self.output / "absent-source")
+        self.assertEqual(sorted(p.name for p in folder.iterdir()), sorted(manifest["face_files"]))
+        self.assertFalse((self.output / "face/not-a-model.txt").exists())
+        with patch.object(prepare.urllib.request, "urlopen") as network:
+            prepare.prepare_faces(manifest, self.output, self.output / "absent-source")
+            network.assert_not_called()
+        # A damaged extracted file is restored from the verified local ZIP.
+        (folder / "det_500m.onnx").write_bytes(b"damaged")
+        with patch.object(prepare.urllib.request, "urlopen") as network:
+            prepare.prepare_faces(manifest, self.output, self.output / "absent-source")
+            network.assert_not_called()
+        self.assertEqual((folder / "det_500m.onnx").read_bytes(), b"detector")
 
 
 if __name__ == "__main__":

@@ -8,6 +8,7 @@ import sys
 import time
 import urllib.error
 import urllib.request
+import zipfile
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -62,6 +63,35 @@ def download(item, output):
     temporary.replace(target)
 
 
+def prepare_faces(manifest, output, source):
+    """Provision only the two runtime models, even if an empty cache exists."""
+    folder = output / "face/models/buffalo_s"
+    folder.mkdir(parents=True, exist_ok=True)
+    expected = manifest["face_files"]
+    for name, checksum in expected.items():
+        cached = source / name
+        target = folder / name
+        if not target.is_file() and cached.is_file() and digest(cached) == checksum:
+            shutil.copy2(cached, target)
+    if all((folder / name).is_file() and digest(folder / name) == checksum for name, checksum in expected.items()):
+        print("Ready face detection and recognition models", flush=True)
+        return
+    download(manifest["face_pack"], output)
+    with zipfile.ZipFile(output / manifest["face_pack"]["target"]) as archive:
+        for name, checksum in expected.items():
+            target = folder / name
+            if target.is_file() and digest(target) == checksum:
+                continue
+            temporary = target.with_suffix(".onnx.partial")
+            with archive.open(name) as incoming, temporary.open("wb") as destination:
+                shutil.copyfileobj(incoming, destination, 1024 * 1024)
+            if digest(temporary) != checksum:
+                temporary.unlink()
+                raise RuntimeError("Face model checksum mismatch: " + name)
+            temporary.replace(target)
+    print("Prepared verified face models", flush=True)
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--profile", choices=["rpi5-ai-hat", "jetson-orin-nano", "both"], required=True)
@@ -77,18 +107,7 @@ def main():
     if notices.is_dir():
         shutil.copytree(notices, args.models, dirs_exist_ok=True)
     face_source = ROOT / "uzmax_server/data/insightface/models/buffalo_s"
-    face_target = args.models / "face/models/buffalo_s"
-    face_target.mkdir(parents=True, exist_ok=True)
-    for filename in ["det_500m.onnx", "w600k_mbf.onnx"]:
-        if (face_source / filename).is_file() and not (face_target / filename).is_file():
-            shutil.copy2(face_source / filename, face_target / filename)
-    if not all((face_target / name).is_file() for name in ["det_500m.onnx", "w600k_mbf.onnx"]):
-        try:
-            from insightface.app import FaceAnalysis
-            FaceAnalysis(name="buffalo_s", root=str(args.models / "face"),
-                         allowed_modules=["detection", "recognition"], providers=["CPUExecutionProvider"])
-        except ImportError as exc:
-            raise RuntimeError("Install offline requirements before preparing face models") from exc
+    prepare_faces(manifest, args.models, face_source)
     report = [{"path": item["target"], "sha256": digest(args.models / item["target"])} for item in items]
     (args.models / "manifest.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
     print("Prepared", len(report), "verified local files", flush=True)
