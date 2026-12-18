@@ -1,5 +1,20 @@
 # UzMAX — Hospital Assistant Robot
 
+## Raspberry Pi 5 — Yandex STT/TTS + DeepSeek API
+
+**[API rejimini o‘rnatish va kalitlarni sozlash](docs/RPI5_CLOUD_UZ.md)**
+
+```bash
+cd ~/robomed
+git pull --ff-only
+bash INSTALL_RPI5_CLOUD.sh
+.venv/bin/python deploy/cloud/configure.py
+bash START_RPI5_CLOUD.sh --test-api
+bash START_RPI5_CLOUD.sh
+```
+
+Internet orqali Yandex ovoz tanish/yaratish va DeepSeek suhbat modeli ishlaydi. Pi’da katta suhbat modellari yuklanmaydi; kamera, bemor ro‘yxati, navbat va ESP32 USB boshqaruvi saqlanadi. Ilova: **http://127.0.0.1:1324/**.
+
 ## Raspberry Pi 5 — to‘liq lokal versiya
 
 **[O‘zbekcha o‘rnatish yo‘riqnomasi va apparat sozlamalari](docs/RPI5_INSTALL_UZ.md)**

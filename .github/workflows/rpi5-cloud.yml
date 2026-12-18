@@ -1,0 +1,32 @@
+name: Raspberry Pi Yandex and DeepSeek API voice
+on:
+  push:
+    paths: ['deploy/cloud/**', '*RPI5_CLOUD.sh', 'uzmax_server/agent/llm.py', 'uzmax_server/agent/speech_to_text.py', 'uzmax_server/agent/text_to_speech.py', 'uzmax_server/main.py', 'tests/test_cloud_voice.py', '.github/workflows/rpi5-cloud.yml']
+  pull_request:
+    paths: ['deploy/cloud/**', '*RPI5_CLOUD.sh', 'uzmax_server/agent/llm.py', 'uzmax_server/agent/speech_to_text.py', 'uzmax_server/agent/text_to_speech.py', 'uzmax_server/main.py', 'tests/test_cloud_voice.py', '.github/workflows/rpi5-cloud.yml']
+jobs:
+  cloud-arm64:
+    runs-on: ubuntu-24.04-arm
+    container: debian:trixie-slim
+    timeout-minutes: 20
+    steps:
+      - name: Install OS dependencies
+        run: |
+          apt-get update
+          apt-get install -y ca-certificates git python3 python3-venv python3-dev build-essential pkg-config libjpeg-dev zlib1g-dev libsndfile1 libportaudio2 ffmpeg
+      - uses: actions/checkout@v4
+      - name: Bootstrap and install API requirements
+        run: |
+          python3 deploy/offline/python_env.py --profile rpi5-ai-hat
+          .venv/bin/python -m pip install --upgrade pip wheel setuptools cython
+          .venv/bin/python -m pip install 'numpy>=1.26,<2'
+          .venv/bin/python -m pip install --no-build-isolation -r deploy/cloud/requirements.txt
+          .venv/bin/python -m pip install --only-binary=:all: lgpio==0.2.2.0
+          .venv/bin/python -m pip check
+      - name: Validate cloud launch and API contracts without secrets
+        run: |
+          bash -n INSTALL_RPI5_CLOUD.sh
+          bash -n START_RPI5_CLOUD.sh
+          bash -n deploy/cloud/install.sh
+          .venv/bin/python -m unittest discover -s tests -p test_cloud_voice.py
+          YANDEX_API_KEY=test-yandex DEEPSEEK_API_KEY=test-deepseek bash START_RPI5_CLOUD.sh --check

@@ -484,6 +484,7 @@ class YandexStreamingSynthesizer:
         self.iam_token = iam_token
         self.voice = voice
         self.role = role
+        self.last_error = None
         self.stub = self._create_stub()
 
     def _create_stub(self):
@@ -545,7 +546,9 @@ class YandexStreamingSynthesizer:
         Читает текст из text_queue, отправляет в gRPC stream,
         получает аудио чанки и складывает в audio_queue.
         """
+        self.last_error = None
         if not self.stub:
+            self.last_error = "Yandex TTS SDK is unavailable. Run bash INSTALL_RPI5_CLOUD.sh."
             logging.error("Stub not initialized; cannot synthesize.")
             audio_queue.put(None)
             return
@@ -553,7 +556,8 @@ class YandexStreamingSynthesizer:
         try:
             responses = self.stub.StreamSynthesis(
                 self._generate_requests(text_queue, speed, sample_rate, voice),
-                metadata=[('authorization', f'Api-Key {self.iam_token}')]
+                metadata=[('authorization', f'Api-Key {self.iam_token}')],
+                timeout=float(os.getenv("YANDEX_TTS_TIMEOUT", "30")),
             )
 
             for resp in responses:
@@ -564,9 +568,11 @@ class YandexStreamingSynthesizer:
             audio_queue.put(None)
 
         except grpc.RpcError as e:
+            self.last_error = f"Yandex TTS: {e.code()} — {e.details()}"
             logging.error(f"gRPC streaming TTS error: {e.code()} — {e.details()}")
             audio_queue.put(None)
         except Exception as e:
+            self.last_error = f"Yandex TTS: {e}"
             logging.error(f"Unexpected error in synthesize_streaming: {e}")
             audio_queue.put(None)
 
@@ -596,6 +602,10 @@ class TtsStreamingSession:
         self._thread_audio_queue: _queue.Queue | None = None
         self._voice = voice
         self._started = False
+
+    @property
+    def error(self):
+        return getattr(self._synth, "last_error", None)
 
     def start(self):
         """Arm the session. The gRPC synthesis stream opens lazily on the first

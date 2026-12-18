@@ -2,7 +2,7 @@
 UzMAX — Unified Medical AI + Robot Control Server
 ===================================================
 Single FastAPI server that combines:
-  • Voice AI assistant  (Yandex STT/TTS + OpenAI LLM)
+  • Voice AI assistant  (Yandex STT/TTS + DeepSeek/OpenAI LLM)
   • Face recognition    (InsightFace embeddings + Qdrant vector store)
   • ESP32 robot control (HAND / HEAD / MOVE via USB serial)
 
@@ -60,7 +60,7 @@ from urllib.parse import quote
 # Device archives carry a profile selector beside the offline launch scripts.
 # Running the application's usual entry point starts the complete local stack.
 _device_profile = Path(__file__).resolve().parents[1] / "deploy/offline/active-profile.txt"
-if __name__ == "__main__" and _device_profile.is_file() and os.getenv("UZMAX_OFFLINE", "0").lower() not in {"1", "true", "yes"} and os.getenv("UZMAX_VOICE_BACKEND", "").lower() != "fotima":
+if __name__ == "__main__" and _device_profile.is_file() and os.getenv("UZMAX_OFFLINE", "0").lower() not in {"1", "true", "yes"} and os.getenv("UZMAX_VOICE_BACKEND", "").lower() not in {"fotima", "cloud"}:
     _launcher = _device_profile.parent / "run.py"
     os.execv(sys.executable, [sys.executable, str(_launcher), "--profile", _device_profile.read_text().strip()])
 
@@ -318,7 +318,7 @@ logger = logging.getLogger(__name__)
 def load_runtime_env(path: Path) -> None:
     """Load .env robustly on Windows, including UTF-8 files with BOM."""
 
-    preserve_profile = local_voice_enabled()
+    preserve_profile = local_voice_enabled() or os.getenv("UZMAX_CLOUD_PROVIDER") == "yandex-deepseek"
     load_dotenv(path, override=not preserve_profile, encoding="utf-8-sig")
     if not path.exists():
         return
@@ -1589,8 +1589,8 @@ def _test_yandex_speechkit() -> dict:
         "stt": {"ok": False},
         "tts": {"ok": False},
     }
-    if not FOLDER_ID or not API_KEY:
-        result["message"] = "YANDEX_API_KEY and YANDEX_CATALOG_ID are required."
+    if not API_KEY:
+        result["message"] = "YANDEX_API_KEY is required (service account API key)."
         return result
 
     try:
@@ -1598,7 +1598,6 @@ def _test_yandex_speechkit() -> dict:
             "https://stt.api.cloud.yandex.net/speech/v1/stt:recognize",
             headers={"Authorization": "Api-Key " + API_KEY},
             params={
-                "folderId": FOLDER_ID,
                 "lang": "uz-UZ",
                 "format": "lpcm",
                 "sampleRateHertz": 16000,
@@ -1639,7 +1638,7 @@ def _test_yandex_speechkit() -> dict:
         result["tts"] = {
             "ok": total_bytes > 0,
             "audio_bytes": total_bytes,
-            "message": "OK" if total_bytes > 0 else "No audio received from Yandex TTS v3.",
+            "message": "OK" if total_bytes > 0 else (synth.last_error or "No audio received from Yandex TTS v3."),
         }
     except Exception as exc:
         result["tts"] = {"ok": False, "message": str(exc)[:220]}
@@ -4822,8 +4821,8 @@ async def websocket_endpoint(websocket: WebSocket):
 
         try:
             await asyncio.wait_for(tts_session.finish(), timeout=90 if LOCAL_VOICE_MODE else 20)
-            if LOCAL_VOICE_MODE and tts_session.error and generation == response_generation:
-                await websocket.send_json({"type": "chat_error", "message": tts_session.error})
+            if getattr(tts_session, "error", None) and generation == response_generation:
+                await websocket.send_json({"type": "chat_error", "message": safe_error(RuntimeError(tts_session.error))})
         except asyncio.TimeoutError:
             logger.warning("TTS finish timed out; continuing with text response")
             tts_session.cancel()
@@ -5051,8 +5050,8 @@ async def websocket_endpoint(websocket: WebSocket):
                                 "type": "chat_error",
                                 "message": (
                                     str(stt_error) if LOCAL_VOICE_MODE else "Yandex SpeechKit STT ishlamadi. Settings bo'limida "
-                                    "Yandex API key va catalog/folder ID bir xil Yandex Cloud "
-                                    f"folderdan ekanini tekshiring. Xato: {str(stt_error)[:220]}"
+                                    "Yandex service account API key, STT ruxsati va balansini tekshiring. "
+                                    f"Xato: {safe_error(RuntimeError(stt_error))[:220]}"
                                 ),
                             })
                         await websocket.send_json({"type": "stt_empty"})

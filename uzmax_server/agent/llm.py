@@ -45,6 +45,7 @@ class OpenAIClient:
     """Multi-provider Cloud LLM Client (DeepSeek/OpenAI chat + Google Gemini fallback)."""
 
     def __init__(self, api_key: str = None, model: str = None):
+        self.strict_cloud = os.getenv("UZMAX_CLOUD_PROVIDER") == "yandex-deepseek"
         self.brain = None
         if os.getenv("ROBOT_BRAIN_URL"):
             from .brain import BrainClient
@@ -65,19 +66,20 @@ class OpenAIClient:
             self.yandex_available = False
             return
         deepseek_key = configured_secret(os.getenv("DEEPSEEK_API_KEY"))
-        openai_key = configured_secret(api_key or os.getenv("OPENAI_API_KEY"))
+        openai_key = None if self.strict_cloud else configured_secret(api_key or os.getenv("OPENAI_API_KEY"))
         self.client = None
         self.transcription_client = None
         self.yandex_api_key = configured_secret(os.getenv("YANDEX_GPT_API_KEY") or os.getenv("YANDEX_API_KEY"))
         self.yandex_folder_id = configured_secret(os.getenv("YANDEX_GPT_FOLDER_ID") or os.getenv("YANDEX_CATALOG_ID"))
         self.yandex_model = os.getenv("YANDEX_GPT_MODEL", "yandexgpt")
         self.yandex_base_url = os.getenv("YANDEX_GPT_BASE_URL", "https://llm.api.cloud.yandex.net")
-        self.yandex_available = bool(self.yandex_api_key and self.yandex_folder_id)
+        self.yandex_available = not self.strict_cloud and bool(self.yandex_api_key and self.yandex_folder_id)
         if deepseek_key:
             try:
                 self.client = AsyncOpenAI(
                     api_key=deepseek_key,
                     base_url=os.getenv("DEEPSEEK_BASE_URL", "https://api.deepseek.com"),
+                    timeout=float(os.getenv("DEEPSEEK_TIMEOUT", "30")), max_retries=1,
                 )
                 self.model = model or os.getenv("DEEPSEEK_MODEL", "deepseek-flash")
                 self.provider = "deepseek"
@@ -106,7 +108,7 @@ class OpenAIClient:
 
         # Gemini Client Fallback
         gemini_key = configured_secret(os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY"))
-        if _HAS_GEMINI and gemini_key:
+        if not self.strict_cloud and _HAS_GEMINI and gemini_key:
             try:
                 self.gemini_client = genai.Client(api_key=gemini_key)
                 self.gemini_model = os.getenv("GEMINI_MODEL", "gemini-2.5-flash")
@@ -115,6 +117,17 @@ class OpenAIClient:
                 self.gemini_client = None
         else:
             self.gemini_client = None
+
+    def _request_options(self, max_tokens=None, temperature=None):
+        if self.offline:
+            return {"max_tokens": max_tokens or int(os.getenv("LOCAL_LLM_MAX_TOKENS", "192")),
+                    "temperature": 0.3 if temperature is None else temperature,
+                    "extra_body": {"chat_template_kwargs": {"enable_thinking": False}}}
+        if self.provider == "deepseek":
+            return {"max_tokens": max_tokens or int(os.getenv("DEEPSEEK_MAX_TOKENS", "512")),
+                    "temperature": 0.3 if temperature is None else temperature,
+                    "extra_body": {"thinking": {"type": "disabled"}}}
+        return {} if temperature is None else {"temperature": temperature}
 
     def _yandex_model_uri(self) -> str:
         if self.yandex_model.startswith("gpt://"):
@@ -227,8 +240,7 @@ class OpenAIClient:
                     model=self.active_model(),
                     messages=messages,
                     stream=True,
-                    **({"max_tokens": int(os.getenv("LOCAL_LLM_MAX_TOKENS", "192")), "temperature": 0.3,
-                        "extra_body": {"chat_template_kwargs": {"enable_thinking": False}}} if self.offline else {}),
+                    **self._request_options(),
                 )
                 try:
                     async for chunk in response:
@@ -248,6 +260,8 @@ class OpenAIClient:
             except Exception as exc:
                 if self.offline:
                     raise RuntimeError("Lokal LLM javob bermadi. llama-server holatini tekshiring.") from exc
+                if self.strict_cloud:
+                    raise RuntimeError("DeepSeek javob bermadi: " + safe_error(exc)) from exc
                 logger.warning("[LLM] %s request failed, trying fallback: %s", self.provider, safe_error(exc))
 
         async for content in self._stream_fallback_text(messages):
@@ -297,10 +311,11 @@ class OpenAIClient:
                     messages=working,
                     tools=tools,
                     tool_choice="auto",
-                    **({"max_tokens": int(os.getenv("LOCAL_LLM_MAX_TOKENS", "192")), "temperature": 0.3,
-                        "extra_body": {"chat_template_kwargs": {"enable_thinking": False}}} if self.offline else {}),
+                    **self._request_options(),
                 )
             except Exception as exc:
+                if self.strict_cloud:
+                    raise RuntimeError("DeepSeek javob bermadi: " + safe_error(exc)) from exc
                 if self.offline:
                     async for content in self._stream_text(messages):
                         yield content
@@ -389,9 +404,7 @@ class OpenAIClient:
                     },
                     {"role": "user", "content": text},
                 ],
-                temperature=0,
-                **({"max_tokens": 96, "extra_body": {"chat_template_kwargs": {"enable_thinking": False}}}
-                   if self.offline else {}),
+                **self._request_options(max_tokens=96, temperature=0),
             )
             content = response.choices[0].message.content or "{}"
         else:

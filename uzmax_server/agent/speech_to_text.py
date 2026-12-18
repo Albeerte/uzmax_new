@@ -255,7 +255,8 @@ class YandexSpeechRecognizer:
             r = requests.post(
                 "https://stt.api.cloud.yandex.net/speech/v1/stt:recognize",
                 headers={"Authorization": f"Api-Key {self.iam_token}"},
-                params={"folderId": self.folder_id, "lang": lang,
+                # Service-account API keys select their own folder.
+                params={"lang": lang,
                         "format": "lpcm", "sampleRateHertz": sample_rate},
                 data=pcm, timeout=15,
             )
