@@ -1,0 +1,38 @@
+name: Raspberry Pi Trixie Python bootstrap
+on:
+  push:
+    branches: [main]
+    paths: ['deploy/offline/python_env.py', 'deploy/offline/install.sh', 'deploy/offline/requirements.txt', 'tests/test_python_bootstrap.py', '.github/workflows/rpi5-trixie.yml']
+  pull_request:
+    paths: ['deploy/offline/python_env.py', 'deploy/offline/install.sh', 'deploy/offline/requirements.txt', 'tests/test_python_bootstrap.py', '.github/workflows/rpi5-trixie.yml']
+jobs:
+  trixie-arm64:
+    runs-on: ubuntu-24.04-arm
+    container: debian:trixie-slim
+    timeout-minutes: 20
+    steps:
+      - name: Install Trixie system Python and build dependencies
+        run: |
+          apt-get update
+          apt-get install -y ca-certificates git python3 python3-venv python3-dev build-essential pkg-config libjpeg-dev zlib1g-dev libsndfile1 libportaudio2
+          test "$(uname -m)" = aarch64
+          python3 -c 'import sys; assert sys.version_info[:2] == (3,13), sys.version'
+      - uses: actions/checkout@v4
+      - name: Reproduce the old installer failure, then create supported project Python
+        run: |
+          if python3 -c 'import sys; assert (3,10) <= sys.version_info[:2] <= (3,12)'; then exit 1; fi
+          python3 deploy/offline/python_env.py --profile rpi5-ai-hat
+          python3 -c 'import sys; assert sys.version_info[:2] == (3,13)'
+          .venv/bin/python -c 'import sys; assert sys.version_info[:2] == (3,11), sys.version'
+      - name: Install the same application packages as install.sh
+        run: |
+          .venv/bin/python -m pip install --upgrade pip wheel setuptools cython
+          .venv/bin/python -m pip install 'numpy>=1.26,<2'
+          .venv/bin/python -m pip install --no-build-isolation -r deploy/offline/requirements.txt
+          .venv/bin/python -m pip install --only-binary=:all: lgpio==0.2.2.0
+          .venv/bin/python -m pip check
+      - name: Verify ARM imports, GPIO binding and repeated bootstrap
+        run: |
+          .venv/bin/python -c 'import numpy, scipy, cv2, onnxruntime, insightface, piper_tts, serial, lgpio, adafruit_mlx90640; print("ARM64 runtime imports passed")'
+          python3 deploy/offline/python_env.py --profile rpi5-ai-hat
+          .venv/bin/python -m unittest discover -s tests -p test_python_bootstrap.py

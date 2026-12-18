@@ -5,7 +5,7 @@ Bu versiyada suhbat, o‘zbekcha/ruscha/inglizcha STT va TTS qurilmaning o‘zid
 ## 1. Pi va operatsion tizim
 
 - Raspberry Pi 5, **kamida 8 GB RAM**, faol sovutgich.
-- **Raspberry Pi OS Bookworm 64-bit, Desktop**, Python 3.11. Imager ichida Legacy/Bookworm variantini tanlang. Bu paketning NumPy/SciPy versiyalari Trixie standart Python 3.13 bilan mos emas; installer buni boshida tekshiradi.
+- **Raspberry Pi OS Bookworm yoki Trixie 64-bit, Desktop**. Bookworm’da mos tizim Python’i ishlatiladi. Trixie’da Python 3.13 bo‘lsa, installer ilova uchun alohida CPython 3.11 yuklab `.venv` yaratadi; tizimni qayta yozish kerak emas.
 - Kamida 32 GB microSD yoki SSD; o‘rnatishdan oldin **15 GB bo‘sh joy** qoldiring (modellar, native build va pip uchun).
 - Pi 5 uchun mos barqaror 5 V quvvat manbai; rasmiy 27 W USB-C adapter tavsiya qilinadi. 3S akkumulyatordan ishlatsangiz, Pi 5 ga mos 5 V regulyator va quvvat ulanishi kerak.
 - USB mikrofon/karnay yoki USB konferensiya qurilmasi; USB kamera (masalan Rapoo C500AF).
@@ -25,7 +25,9 @@ cd ~/robomed
 bash INSTALL_RPI5.sh
 ```
 
-Installer Python muhitini yaratadi, kerakli paketlarni o‘rnatadi, pinlangan llama.cpp/whisper.cpp versiyalarini CPU uchun quradi. Alloma 1B va o‘zbekcha Whisper konvertatsiyalari GitHub Release’dan; boshqa modellar pinlangan Hugging Face versiyalaridan yuklanadi. Konvertatsiyalangan og‘irliklar SHA-256 bilan tekshiriladi. Native kompilyatsiya va katta fayllarni yuklash vaqt oladi; terminalni yopmang.
+Installer Python muhitini yaratadi (Trixie’da 3.11 runtime `.runtime/python` ichiga yuklanadi), kerakli paketlarni o‘rnatadi, pinlangan llama.cpp/whisper.cpp versiyalarini CPU uchun quradi. Alloma 1B va o‘zbekcha Whisper konvertatsiyalari GitHub Release’dan; boshqa modellar pinlangan Hugging Face versiyalaridan yuklanadi. Konvertatsiyalangan og‘irliklar SHA-256 bilan tekshiriladi. Native kompilyatsiya va katta fayllarni yuklash vaqt oladi; terminalni yopmang.
+
+Mavjud `.venv` mos bo‘lsa qayta ishlatiladi. Mos bo‘lmasa `.venv.backup-...` sifatida saqlanib, yangi muhit yaratiladi. `/usr/bin/python3` va OS paketlari almashtirilmaydi. `lgpio` aynan ilova Python’iga o‘rnatiladi; tizimning 3.13 binding’i 3.11 ga ko‘chirilmaydi.
 
 `.env`, mavjud bemorlar bazasi va ro‘yxatdan o‘tgan yuzlar o‘chirilmaydi. Lokal launcher eski bulut kalitlarini suhbat uchun ishlatmaydi. Bemor ma’lumotlari GitHub’ga qo‘shilmaydi.
 
@@ -113,7 +115,7 @@ cd ~/robomed
 bash INSTALL_RPI5.sh --with-hailo
 ```
 
-Hailo HEF/dekoder resurslari bir marta yuklanadi. Resurslar yoki drayver mos kelmasa, xatoni tuzating; oddiy CPU start hali ham mavjud:
+HailoRT Python binding’i ilovaning Python versiyasiga mos bo‘lishi kerak. Trixie tizimida apt orqali o‘rnatilgan Python 3.13 binding’i alohida Python 3.11 muhitida ishlamaydi; bu holatda mos HailoRT binding’i tayyorlanmaguncha asosiy CPU yo‘lidan foydalaning. Hailo HEF/dekoder resurslari bir marta yuklanadi. Resurslar yoki drayver mos kelmasa, xatoni tuzating; oddiy CPU start hali ham mavjud:
 
 ```bash
 bash START_RPI5.sh --cpu
@@ -141,7 +143,7 @@ Loglar:
 .runtime/offline/supervisor.log
 ```
 
-`Missing local files` — installerni takrorlang. `port already ... running` — ikkinchi nusxani ochmang, mavjud servisdan foydalaning yoki uni to‘xtating. `Permission denied` — qayta login/reboot qiling va `groups` orqali `dialout`, `video`, `audio`, `i2c` guruhlarini tekshiring. `Python 3.13` — ushbu paket uchun Bookworm 64-bit/Python 3.11 ishlating.
+`Missing local files` — installerni takrorlang. `port already ... running` — ikkinchi nusxani ochmang, mavjud servisdan foydalaning yoki uni to‘xtating. `Permission denied` — qayta login/reboot qiling va `groups` orqali `dialout`, `video`, `audio`, `i2c` guruhlarini tekshiring. `Python 3.13` assertion’i — eski installer: `git pull --ff-only` va `bash INSTALL_RPI5.sh` ni takrorlang. Yangi installer Pi uchun alohida 3.11 muhit yaratadi.
 
 ## 8. Yangilash va ma’lumotlar
 

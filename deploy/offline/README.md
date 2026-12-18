@@ -4,7 +4,7 @@ Ikki apparat profili bir xil shifoxona dasturini ishlatadi. Bemorlarni ro‘yxat
 
 | Profil | Qurilma | Lokal LLM | Ovoz tanish | Ovoz yaratish |
 |---|---|---|---|---|
-| `rpi5-ai-hat` | Pi 5, 8 GB+, Raspberry Pi OS Bookworm 64-bit | Alloma 1B Q4 (UZ), Qwen3 1.7B (RU/EN), CPU | Uzbek uchun NavAI Whisper. RU/EN uchun Hailo Whisper, sozlangan bo‘lsa. Lokal whisper.cpp zaxirasi | Ovoz Uzbek ONNX, Piper RU/EN |
+| `rpi5-ai-hat` | Pi 5, 8 GB+, Raspberry Pi OS Bookworm/Trixie 64-bit | Alloma 1B Q4 (UZ), Qwen3 1.7B (RU/EN), CPU | Uzbek uchun NavAI Whisper. RU/EN uchun Hailo Whisper, sozlangan bo‘lsa. Lokal whisper.cpp zaxirasi | Ovoz Uzbek ONNX, Piper RU/EN |
 | `jetson-orin-nano` | Orin Nano 8 GB, JetPack 6.2.x | Alloma 3B Q4 (UZ), Qwen3 1.7B (RU/EN), CUDA | NavAI Uzbek Whisper va ko‘p tilli Whisper, CUDA | Ovoz Uzbek ONNX, Piper RU/EN |
 
 8 GB qurilmalar asos qilib olindi. 4 GB konfiguratsiyasi bu versiyada sinalmagan. AI HAT+ / AI Kit uchun LLM Pi protsessorida ishlaydi. Hailo-8, Hailo-8L va Hailo-10H uchun Hailo STT adapteri mavjud. NPU drayveri va HEF fayllari qurilmada tayyorlanadi.
@@ -20,6 +20,8 @@ bash INSTALL_RPI5.sh
 ```
 
 Yoki ZIP arxivni qurilmaning foydalanuvchi katalogiga oching. Model fayllari `models/offline` ichida bo‘lsa, ular qayta yuklanmaydi. Linux paketlari va native dasturlarni bir marta tayyorlash uchun internet kerak. Pi uchun konvertatsiyalangan Alloma 1B va Uzbek Whisper modellari `rpi5-offline-v1.0.0` GitHub Release’dan olinadi va SHA-256 bilan tekshiriladi. Model shartlari va kelib chiqishi `model-notices` ichida, o‘rnatilganda modellarga nusxalanadi. **Built with Llama.**
+
+Trixie’da tizim Python’i 3.13 bo‘lsa, installer shaxsiy CPython 3.11 muhitini `.runtime/python` ichida tayyorlaydi. Mos bo‘lmagan eski `.venv` zaxiralanadi. Operatsion tizimni qayta yozish shart emas.
 
 Pi uchun
 
