@@ -3,6 +3,7 @@ from pathlib import Path
 import re
 import sys
 import threading
+import time
 import unittest
 from unittest.mock import patch
 from fastapi.testclient import TestClient
@@ -69,6 +70,16 @@ class HandApiTests(unittest.TestCase):
         self.assertNotIn('#include "hand_core.h"', code)
         self.assertIn("class Controller", code)
         self.assertIn("WATCHDOG_MS = 2000", code)
+
+    def test_server_supplies_heartbeat_and_stops_hand_on_shutdown(self):
+        with patch.object(server, "init_hospital_robot_db"), patch.object(server, "load_registered_faces"):
+            with TestClient(server.app) as client:
+                self.assertTrue(client.post("/api/hand/command", json={"command": "HAND ARM"}).json()["ok"])
+                deadline = time.monotonic() + 2
+                while not any(write.endswith(b"HAND STATUS\n") for write in self.usb.writes):
+                    self.assertLess(time.monotonic(), deadline)
+                    time.sleep(.02)
+            self.assertTrue(self.usb.writes[-1].endswith(b"HAND STOP\n"))
 
 
 if __name__ == "__main__": unittest.main()
