@@ -57,6 +57,13 @@ from pathlib import Path
 from datetime import datetime
 from urllib.parse import quote
 
+# Device archives carry a profile selector beside the offline launch scripts.
+# Running the application's usual entry point starts the complete local stack.
+_device_profile = Path(__file__).resolve().parents[1] / "deploy/offline/active-profile.txt"
+if __name__ == "__main__" and _device_profile.is_file() and os.getenv("UZMAX_OFFLINE", "0").lower() not in {"1", "true", "yes"} and os.getenv("UZMAX_VOICE_BACKEND", "").lower() != "fotima":
+    _launcher = _device_profile.parent / "run.py"
+    os.execv(sys.executable, [sys.executable, str(_launcher), "--profile", _device_profile.read_text().strip()])
+
 import serial
 import serial.tools.list_ports
 import numpy as np
@@ -72,8 +79,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 from fastapi.middleware.cors import CORSMiddleware
 from dotenv import load_dotenv
 
-from agent.speech_to_text import YandexSpeechRecognizer, SttStreamingSession, WhisperSttSession, YandexSttSession
-from agent.text_to_speech import YandexStreamingSynthesizer, TtsStreamingSession
+from agent.local_config import offline_enabled, local_voice_enabled, model_root
 from agent.llm import OpenAIClient, safe_error
 from agent.face_encoder import FaceEncoder
 from agent.face_store import FaceVectorStore
@@ -311,7 +317,8 @@ logger = logging.getLogger(__name__)
 def load_runtime_env(path: Path) -> None:
     """Load .env robustly on Windows, including UTF-8 files with BOM."""
 
-    load_dotenv(path, override=True, encoding="utf-8-sig")
+    preserve_profile = local_voice_enabled()
+    load_dotenv(path, override=not preserve_profile, encoding="utf-8-sig")
     if not path.exists():
         return
     for raw in path.read_text(encoding="utf-8-sig").splitlines():
@@ -319,10 +326,22 @@ def load_runtime_env(path: Path) -> None:
         if not line or line.startswith("#") or "=" not in line:
             continue
         key, value = line.split("=", 1)
-        os.environ[key.strip().lstrip("\ufeff")] = value.strip().strip('"').strip("'")
+        name = key.strip().lstrip("\ufeff")
+        parsed = value.strip().strip('"').strip("'")
+        if preserve_profile:
+            os.environ.setdefault(name, parsed)
+        else:
+            os.environ[name] = parsed
 
 
 load_runtime_env(BASE_DIR / ".env")
+OFFLINE_MODE = offline_enabled()
+LOCAL_VOICE_MODE = local_voice_enabled()
+if LOCAL_VOICE_MODE:
+    from agent.local_voice import create_stt_session, create_tts_session, get_synthesizer, get_recognizer
+else:
+    from agent.speech_to_text import YandexSpeechRecognizer, SttStreamingSession, WhisperSttSession, YandexSttSession
+    from agent.text_to_speech import YandexStreamingSynthesizer, TtsStreamingSession
 
 def configured_secret(value: str | None) -> str | None:
     if not value:
@@ -598,7 +617,7 @@ STATIC_DIR          = SERVER_DIR / "static" if (SERVER_DIR / "static" / "index.h
 STATIC_DIR.mkdir(parents=True, exist_ok=True)
 IMAGES_DIR          = SERVER_DIR / "images"
 IMAGES_DIR.mkdir(parents=True, exist_ok=True)
-DATA_DIR            = SERVER_DIR / "data"
+DATA_DIR            = Path(os.getenv("UZMAX_DATA_DIR", str(SERVER_DIR / "data"))).resolve()
 DATA_DIR.mkdir(parents=True, exist_ok=True)
 REGISTER_FACES_DIR  = DATA_DIR / "register_faces"
 REGISTER_FACES_DIR.mkdir(parents=True, exist_ok=True)
@@ -844,6 +863,9 @@ def _serial_send_move(command: str) -> tuple[bool, str]:
                 "MOVE CW": "OK:MOVE_CW",
                 "MOVE CCW": "OK:MOVE_CCW",
                 "MOVE STOP": "OK:STOP",
+                "MOVE ESTOP": "OK:STOP",
+                "MOVE AUTO": "OK:AUTO",
+                "MOVE STATUS": "STATUS:",
             }.get(command_upper)
 
             if command_upper.startswith("MOVE SPEED "):
@@ -871,6 +893,8 @@ def _serial_send_move(command: str) -> tuple[bool, str]:
                 time.sleep(0.01)
 
             response = "\n".join(lines).strip()
+            if command_upper in {"MOVE AUTO", "MOVE STATUS"}:
+                return False, response or "NO_RESPONSE"
             if response:
                 response_upper = response.upper()
                 accepted = not any(token in response_upper for token in ("ERR", "ERROR", "UNKNOWN"))
@@ -935,7 +959,7 @@ def _normalize_move_command(command: str) -> str:
         return f"MOVE SPEED {speed}"
     if cmd.startswith("MOVE "):
         parts = cmd.split()
-        if len(parts) >= 2 and parts[1] in {"FWD", "BACK", "LEFT", "RIGHT", "PING", "STOP", "CW", "CCW"}:
+        if len(parts) >= 2 and parts[1] in {"FWD", "BACK", "LEFT", "RIGHT", "PING", "STOP", "CW", "CCW", "AUTO", "STATUS", "ESTOP"}:
             return f"MOVE {parts[1]}"
     return cmd
 
@@ -961,6 +985,7 @@ def _arduino_cli_path() -> str | None:
         configured,
         shutil.which("arduino-cli"),
         str(ARDUINO_CLI_DEFAULT) if ARDUINO_CLI_DEFAULT.exists() else "",
+        str(PROJECT_ROOT / ".runtime" / "tools" / "arduino-cli" / "arduino-cli.exe"),
     ]
     return next((path for path in candidates if path and Path(path).exists()), None)
 
@@ -981,9 +1006,14 @@ def _run_arduino_command(args: list[str], timeout: int = 180) -> dict:
     env["TMP"] = str(cli_tmp)
     env["TEMP"] = str(cli_tmp)
     env["TMPDIR"] = str(cli_tmp)
+    cli_args = [cli, *args]
+    project_cli = PROJECT_ROOT / ".runtime" / "tools" / "arduino-cli" / "arduino-cli.exe"
+    project_config = project_cli.with_name("arduino-cli.yaml")
+    if Path(cli).resolve() == project_cli.resolve() and project_config.exists():
+        cli_args.extend(["--config-file", str(project_config)])
 
     proc = subprocess.run(
-        [cli, *args],
+        cli_args,
         capture_output=True,
         text=True,
         timeout=timeout,
@@ -996,7 +1026,7 @@ def _run_arduino_command(args: list[str], timeout: int = 180) -> dict:
         "returncode": proc.returncode,
         "stdout": proc.stdout,
         "stderr": proc.stderr,
-        "command": " ".join([cli, *args]),
+        "command": " ".join(cli_args),
     }
 
 
@@ -1355,6 +1385,7 @@ async def get_settings():
     """Return editable local runtime settings from uzmax_server/.env."""
     return JSONResponse({
         "ok": True,
+        "offline": OFFLINE_MODE,
         "path": str(ENV_PATH.resolve()),
         "settings": read_env_values(),
     })
@@ -1523,6 +1554,8 @@ def _test_yandex_speechkit() -> dict:
 
 @app.get("/api/yandex/speech-test")
 async def yandex_speech_test():
+    if OFFLINE_MODE:
+        return JSONResponse({"ok": False, "message": "Lokal rejim faol. /api/local/status orqali tekshiring."}, status_code=409)
     return JSONResponse(await asyncio.to_thread(_test_yandex_speechkit))
 
 
@@ -1697,6 +1730,7 @@ def normalize_chat_lang(lang: str | None, text: str = "") -> str:
 def is_patient_greeting(text: str) -> bool:
     return bool(set(clean_patient_text(text).split()).intersection({
         "salom", "assalomu", "alaykum", "hello", "hi", "здравствуйте", "привет",
+        "alaikum", "salamu", "assalamualaikum", "as-salamu", "assalamu",
     }))
 
 
@@ -2365,6 +2399,12 @@ def local_direct_response(user_text: str, current_person=None, lang: str | None 
     if any(marker in q for marker in internal_markers):
         return None
     lang = normalize_chat_lang(lang, user_text)
+    if OFFLINE_MODE and ("robomed" in q or "uzmax" in q) and any(word in q for word in ("vazifa", "nima qila", "what do", "умеет", "чем помо")):
+        return {
+            "uz-UZ": "Men bemorlarni ro'yxatdan o'tkazish, kerakli shifokorni topish va navbatga yozilishda yordam beraman. Sizga qanday yordam kerak?",
+            "ru-RU": "Я помогаю зарегистрироваться, найти нужного врача и записаться в очередь. Какая помощь вам нужна?",
+            "en-US": "I help patients register, find the right doctor and join the queue. How can I help you?",
+        }[lang]
     if patient_wants_queue(user_text):
         routed = route_patient_request(user_text, current_person, lang)
         if routed:
@@ -3669,6 +3709,12 @@ async def health():
     return JSONResponse({"status": "ok"})
 
 
+@app.get("/api/local/status")
+async def local_status():
+    from agent.local_diagnostics import get_status
+    return await get_status()
+
+
 @app.post("/api/faces/reset")
 async def reset_faces():
     result = await asyncio.to_thread(reset_face_id_data)
@@ -4042,6 +4088,20 @@ def flush_sentence_buffer(buf: str) -> tuple[str | None, str]:
 
 
 def build_system_prompt(current_person: dict | None, onboarding: bool, current_lang: str) -> str:
+    if OFFLINE_MODE:
+        language = {"uz-UZ": "Uzbek in Latin script", "ru-RU": "Russian", "en-US": "English"}.get(current_lang, "Uzbek in Latin script")
+        name = patient_display_name(current_person) if current_person else "unknown"
+        return (
+            "You are RoboMed, a hospital reception robot developed at TATU. "
+            f"Speak only {language}. Reply naturally in one or two short sentences. "
+            "Help visitors register, describe symptoms, find a doctor and join a queue. "
+            "The application handles registration and queue changes. Report success only when application state confirms it. "
+            "Give general reception assistance. Refer medical decisions to the doctor. "
+            "Do not invent diagnoses, medicines, appointments, measurements or patient details. "
+            "Answer the user's question directly. Greet once at the beginning. "
+            f"Current patient name is {json.dumps(name, ensure_ascii=False)}. "
+            f"Registration in progress is {onboarding}."
+        )
     if current_lang == "uz-UZ":
         lang_instr = "Faqat o'zbek tilida, lotin yozuvida gapiring. Tabiiy, sodda, og'zaki va hurmatli bo'ling."
     elif current_lang == "en-US":
@@ -4155,14 +4215,18 @@ async def websocket_endpoint(websocket: WebSocket):
     await websocket.accept()
     logger.info("WS /ws/chat connected")
 
-    recognizer  = YandexSpeechRecognizer(folder_id=FOLDER_ID, iam_token=API_KEY)
-    synthesizer = YandexStreamingSynthesizer(folder_id=FOLDER_ID, iam_token=API_KEY, role=YANDEX_TTS_ROLE_UZ)
+    if LOCAL_VOICE_MODE:
+        recognizer = get_recognizer()
+        synthesizer = get_synthesizer()
+    else:
+        recognizer = YandexSpeechRecognizer(folder_id=FOLDER_ID, iam_token=API_KEY)
+        synthesizer = YandexStreamingSynthesizer(folder_id=FOLDER_ID, iam_token=API_KEY, role=YANDEX_TTS_ROLE_UZ)
     llm         = OpenAIClient()
 
     loop = asyncio.get_running_loop()
 
     current_lang = "uz-UZ"
-    current_voice = YANDEX_TTS_VOICE_UZ
+    current_voice = "uz-UZ" if LOCAL_VOICE_MODE else YANDEX_TTS_VOICE_UZ
 
     stt_session      = None
     partial_stt_task = None
@@ -4187,6 +4251,8 @@ async def websocket_endpoint(websocket: WebSocket):
         nonlocal stt_session, partial_stt_task
         if stt_session:
             try:
+                if hasattr(stt_session, "cancel"):
+                    stt_session.cancel()
                 stt_session._chunks.put(None)
             except Exception:
                 pass
@@ -4197,7 +4263,9 @@ async def websocket_endpoint(websocket: WebSocket):
 
         stt_partial_queue = asyncio.Queue()
         provider = os.getenv("STT_PROVIDER", "yandex").lower()
-        if provider in ("yandex_stream", "stream", "streaming", "partial"):
+        if LOCAL_VOICE_MODE:
+            stt_session = create_stt_session(recognizer, 16000, loop, stt_partial_queue, current_lang)
+        elif provider in ("yandex_stream", "stream", "streaming", "partial"):
             stt_session = SttStreamingSession(recognizer, 16000, loop, stt_partial_queue, current_lang)
         # Non-streaming modes buffer 16 kHz mono PCM and recognise once on end_speech.
         # They are useful fallbacks, but they do not emit live partial text.
@@ -4223,6 +4291,8 @@ async def websocket_endpoint(websocket: WebSocket):
         nonlocal stt_session, partial_stt_task
         if stt_session:
             try:
+                if hasattr(stt_session, "cancel"):
+                    stt_session.cancel()
                 stt_session._chunks.put(None)
             except Exception:
                 pass
@@ -4389,6 +4459,8 @@ async def websocket_endpoint(websocket: WebSocket):
         nonlocal current_person, pending_registration, manual_registration_id
         nonlocal last_auto_greet_key, last_auto_greet_at
         force_cancel_response()
+        if getattr(llm, "brain", None):
+            llm.brain.new_session()
         stop_stt()
         current_person = None
         pending_registration = {"samples": []}
@@ -4426,12 +4498,18 @@ async def websocket_endpoint(websocket: WebSocket):
             "content": build_system_prompt(current_person, onboarding=bool(pending_registration),
                                            current_lang=current_lang),
         }
+        if OFFLINE_MODE:
+            llm.language = current_lang
+        if getattr(llm, "brain", None):
+            llm.brain.set_identity(current_person, current_lang)
+            llm.brain.last_result = None
 
         tts_audio_queue = asyncio.Queue()
-        tts_session = TtsStreamingSession(
+        session_class = create_tts_session if LOCAL_VOICE_MODE else TtsStreamingSession
+        tts_session = session_class(
             synthesizer,
             YANDEX_TTS_SPEED,
-            YANDEX_TTS_SAMPLE_RATE,
+            24000 if LOCAL_VOICE_MODE else YANDEX_TTS_SAMPLE_RATE,
             loop,
             tts_audio_queue,
             current_voice,
@@ -4462,7 +4540,7 @@ async def websocket_endpoint(websocket: WebSocket):
                         "type": "tts_chunk",
                         "response_id": generation,
                         "encoding": "linear16",
-                        "sample_rate": YANDEX_TTS_SAMPLE_RATE,
+                        "sample_rate": getattr(tts_session, "sample_rate", 24000) if LOCAL_VOICE_MODE else YANDEX_TTS_SAMPLE_RATE,
                         "audio": base64.b64encode(audio_chunk).decode("ascii"),
                     })
                 while not tts_audio_queue.empty():
@@ -4622,7 +4700,8 @@ async def websocket_endpoint(websocket: WebSocket):
             raise
         except Exception as e:
             logger.error("LLM streaming error: %s", e)
-            error_text = local_medical_fallback(user_text, current_person, current_lang)
+            error_text = ("Lokal AI hozir javob bera olmadi. Iltimos, yana urinib ko‘ring."
+                          if OFFLINE_MODE else local_medical_fallback(user_text, current_person, current_lang))
             if full_llm_resp:
                 error_text = "\n\n" + error_text
             full_llm_resp += error_text
@@ -4642,10 +4721,13 @@ async def websocket_endpoint(websocket: WebSocket):
                 "type": "llm_done",
                 "text": full_llm_resp,
                 "response_id": generation,
+                "brain": getattr(getattr(llm, "brain", None), "last_result", None),
             })
 
         try:
-            await asyncio.wait_for(tts_session.finish(), timeout=20)
+            await asyncio.wait_for(tts_session.finish(), timeout=90 if LOCAL_VOICE_MODE else 20)
+            if LOCAL_VOICE_MODE and tts_session.error and generation == response_generation:
+                await websocket.send_json({"type": "chat_error", "message": tts_session.error})
         except asyncio.TimeoutError:
             logger.warning("TTS finish timed out; continuing with text response")
             tts_session.cancel()
@@ -4691,7 +4773,10 @@ async def websocket_endpoint(websocket: WebSocket):
 
                 if msg_type == "set_language":
                     current_lang = msg.get("lang", "uz-UZ")
-                    current_voice = {
+                    current_lang = normalize_chat_lang(current_lang)
+                    if OFFLINE_MODE:
+                        llm.language = current_lang
+                    current_voice = current_lang if LOCAL_VOICE_MODE else {
                         "uz-UZ": YANDEX_TTS_VOICE_UZ,
                         "en-US": YANDEX_TTS_VOICE_EN,
                         "ru-RU": YANDEX_TTS_VOICE_RU,
@@ -4721,6 +4806,8 @@ async def websocket_endpoint(websocket: WebSocket):
                     )
 
                 elif msg_type in {"person_left", "cancel_registration"}:
+                    if getattr(llm, "brain", None):
+                        llm.brain.new_session()
                     current_person = None
                     pending_registration = None
                     registered_sample_paths.clear()
@@ -4867,7 +4954,7 @@ async def websocket_endpoint(websocket: WebSocket):
                             await websocket.send_json({
                                 "type": "chat_error",
                                 "message": (
-                                    "Yandex SpeechKit STT ishlamadi. Settings bo'limida "
+                                    str(stt_error) if LOCAL_VOICE_MODE else "Yandex SpeechKit STT ishlamadi. Settings bo'limida "
                                     "Yandex API key va catalog/folder ID bir xil Yandex Cloud "
                                     f"folderdan ekanini tekshiring. Xato: {str(stt_error)[:220]}"
                                 ),
@@ -4908,6 +4995,9 @@ async def websocket_endpoint(websocket: WebSocket):
         stop_stt()
         if is_responding or active_response_task:
             force_cancel_response()
+        close_llm = getattr(llm, "aclose", None)
+        if close_llm:
+            await close_llm()
 
 
 # ═══════════════════════════════════════════════════════════════════

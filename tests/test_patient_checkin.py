@@ -83,6 +83,7 @@ class PatientCheckInTests(unittest.TestCase):
     def test_headache_is_not_a_greeting_or_english(self):
         text = "biroz boshim og\u02bbriyapti"
         self.assertFalse(server.is_patient_greeting(text))
+        self.assertTrue(server.is_patient_greeting("As-salamu alaikum"))
         self.assertEqual(server.normalize_chat_lang(None, text), "uz-UZ")
         self.assertIsNone(server.local_direct_response(text, self.person, "uz-UZ"))
         self.assertNotIn("ism va familiyangizni", server.local_medical_fallback(text, self.person, "uz-UZ"))

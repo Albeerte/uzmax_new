@@ -1,5 +1,25 @@
 # UzMAX — Hospital Assistant Robot
 
+## Raspberry Pi 5 — to‘liq lokal versiya
+
+**[O‘zbekcha o‘rnatish yo‘riqnomasi va apparat sozlamalari](docs/RPI5_INSTALL_UZ.md)**
+
+Raspberry Pi 5 **8 GB+**, Raspberry Pi OS **Bookworm 64-bit / Python 3.11**, faol sovutish. Uzbek/Russian/English STT + TTS va LLM qurilmada ishlaydi; API kaliti kerak emas. Birinchi o‘rnatishda internet kerak. **Built with Llama.**
+
+```bash
+sudo apt update
+sudo apt install -y git
+git clone https://github.com/Albeerte/uzmax_new.git ~/robomed
+cd ~/robomed
+bash INSTALL_RPI5.sh
+# Qayta login/reboot qiling, so‘ng:
+bash START_RPI5.sh
+```
+
+Pi’ning o‘zidagi Chromium’da **http://127.0.0.1:1324/** ni oching. [Lokal versiya tafsilotlari](deploy/offline/README.md). Modellar bir marta yuklanadi, konvertatsiyalangan og‘irliklar GitHub Release’dan nazorat summasi bilan olinadi. Pi’da real apparat sinovi hali bajarilmagan; HAT tezlashtirish ixtiyoriy va CPU yo‘li mavjud. Standart Trixie/Python 3.13 ushbu pinlangan paketga mos emas.
+
+Quyidagi API kalitlari bilan sozlash bo‘limlari alohida **cloud rejimi** uchun.
+
 UzMAX is a hospital reception robot for an infectious-diseases clinic. A single
 FastAPI server combines:
 
@@ -53,6 +73,24 @@ devices on the same network can use `http://SERVER_IP:5000/`.
 
 On first start InsightFace downloads the `buffalo_s` model (~125 MB) into
 `uzmax_server/data/insightface/`.
+
+### Anonymous public link on port 1324
+
+```powershell
+.\scripts\start-public.ps1 -Port 1324 -CloudflaredPath "C:\path\to\cloudflared.exe"
+```
+
+This starts the server on `0.0.0.0:1324` and creates a temporary HTTPS
+Cloudflare link without a login or password. The computer and both background
+processes must stay running. The URL and process IDs are in
+`.runtime/public-state.json`; logs are in the same ignored directory.
+
+The public entry point keeps settings/API keys, patient lists/photos, firmware,
+deletion and physical robot controls local-only. Queue lists expose anonymous
+numbers and wait estimates, not patient names, phones or complaints. Camera,
+chat and patient check-in remain available; public AI use can consume configured
+provider credits. Use `http://127.0.0.1:1324/` on the server computer for local
+administration. Forwarded requests never receive local-operator access.
 
 ### Raspberry Pi desktop icon
 
@@ -175,3 +213,9 @@ firmware_versions/     Firmware version metadata
 docs/                  Design notes
 tests/                 Python and Node tests
 ```
+
+## Fully local Pi 5 and Jetson editions
+
+Offline deployment profiles, model preparation, device installers and local voice tests are in [deploy/offline/README.md](deploy/offline/README.md). The Pi profile uses Alloma 1B on CPU with an optional Hailo STT adapter. The Jetson profile uses Alloma 3B and CUDA inference. Both use an Uzbek-trained Whisper model, local multilingual STT, Ovoz Uzbek TTS and Piper Russian/English TTS.
+
+Prepared device ZIPs include versioned local model files. After the initial Linux installation, runtime uses local files and loopback inference endpoints. Target profiles assume 8 GB RAM. Hardware acceleration and live microphone checks remain to be performed on the devices.

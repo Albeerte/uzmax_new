@@ -1,0 +1,7 @@
+{
+  "id": "rpi5-ai-hat", "label": "UZMAX Raspberry Pi 5 + AI HAT",
+  "target_ram_gb": 8, "os": "Raspberry Pi OS Bookworm 64-bit, Python 3.11",
+  "cuda": false, "threads": 3, "context": 2048, "llm_family": "alloma",
+  "llm_file": "llm/alloma-1B-Instruct-Q4_K_M.gguf",
+  "stt_file": "stt/ggml-small-q5_1.bin", "stt_backend": "hailo_auto"
+}

@@ -5,8 +5,6 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>RoboMed — Medical + Robot Control</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🤖</text></svg>">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 
   <style>
     /* ════════════════════════════════════════════════════════
@@ -1026,6 +1024,16 @@
             <span class="srv-lbl">Speed</span>
             <input type="range" min="0" max="100" value="60" oninput="spd(this.value)">
             <span class="srv-val" id="spd-val">60</span>
+          </div>
+          <div style="border-top:1px solid var(--border2);padding-top:12px;margin-top:12px;">
+            <p style="font-weight:600;margin-bottom:6px;">TMC2209 + HC-SR04 avto yurish</p>
+            <p id="auto-range-status" style="font-size:.78rem;color:var(--muted);">MOVE v5 firmware bilan sensorni tekshiring.</p>
+            <div style="display:flex;flex-wrap:wrap;gap:7px;margin-top:10px;">
+              <button class="btn btn-ghost btn-sm" onclick="checkAutoSensor()">Sensorni tekshirish</button>
+              <button class="btn btn-green btn-sm" id="auto-start" onclick="startAutoMove()" disabled>Avto boshlash</button>
+              <button class="btn btn-ghost btn-sm" onclick="stopMove()">Avto to‘xtatish</button>
+            </div>
+            <p style="font-size:.75rem;color:var(--muted);margin-top:8px;">Oldinda 500 mm ichida to‘siq sezilsa to‘xtaydi. Davom etish uchun yana boshlashni bosing.</p>
           </div>
         </div>
       </div>
@@ -2183,6 +2191,19 @@ async function loadSettings(){
     const res = await fetch('/api/settings');
     const data = await res.json();
     if (!data.ok) throw new Error(data.message || 'Could not load settings');
+    if (data.offline) {
+      const localResponse = await fetch('/api/local/status');
+      const local = await localResponse.json();
+      document.getElementById('page-settings').innerHTML = `
+        <div class="card"><div class="card-head"><span class="card-title">UZMAX lokal rejim</span></div>
+        <div class="card-body"><p>${esc(local.profile)}</p>
+        <p>AI javob — ${local.llm ? 'tayyor' : 'serverni tekshiring'}</p>
+        <p>Ovozdan matn — ${local.stt ? 'tayyor' : 'serverni tekshiring'}</p>
+        <p>Ovozlar UZ / RU / EN — ${['uz','ru','en'].map(code => local.voices[code] ? 'tayyor' : 'model kerak').join(' / ')}</p>
+        <p>Yuz modeli — ${local.face_models ? 'tayyor' : 'model fayllarini tekshiring'}</p>
+        <button class="btn btn-ghost" onclick="loadSettings()">Qayta tekshirish</button></div></div>`;
+      return;
+    }
     const settings = data.settings || {};
     SETTINGS_KEYS.forEach(key => {
       const el = document.getElementById('set-' + key);
@@ -3747,6 +3768,9 @@ let activeMoveKey = null;
 let activeMoveCommand = null;
 let movePingTimer = null;
 let moveCommandQueue = Promise.resolve();
+let moveGeneration = 0;
+let autoStatusTimer = null;
+let autoStatusBusy = false;
 let movePingInFlight = false;
 
 function moveSpeedValue() {
@@ -3774,7 +3798,10 @@ async function sendMoveCommand(full, { log = true } = {}) {
 }
 
 function queueMoveCommand(full, options = {}) {
-  const run = () => sendMoveCommand(full, options);
+  const run = () => {
+    if (options.generation !== undefined && options.generation !== moveGeneration) return;
+    return sendMoveCommand(full, options);
+  };
   moveCommandQueue = moveCommandQueue.then(run, run);
   return moveCommandQueue;
 }
@@ -3784,7 +3811,7 @@ function startMovePing() {
   movePingTimer = setInterval(() => {
     if (!activeMoveCommand || movePingInFlight) return;
     movePingInFlight = true;
-    queueMoveCommand('MOVE PING', { log: false }).finally(() => {
+    queueMoveCommand('MOVE PING', { log: false, generation: moveGeneration }).finally(() => {
       movePingInFlight = false;
     });
   }, 100);
@@ -3797,12 +3824,23 @@ function clearMovePing() {
 
 async function startMove(cmd, sourceKey = null) {
   if (activeMoveCommand === cmd) return;
-  if (activeMoveCommand) await stopMove();
+  const generation = ++moveGeneration;
+  if (activeMoveCommand) {
+    const stopCommand = activeMoveCommand === 'MOVE AUTO' ? 'MOVE ESTOP' : 'MOVE STOP';
+    clearMovePing();
+    clearInterval(autoStatusTimer);
+    activeMoveCommand = null;
+    activeMoveKey = null;
+    await queueMoveCommand(stopCommand);
+  }
+  if (generation !== moveGeneration) return;
   activeMoveKey = sourceKey;
   activeMoveCommand = cmd;
   document.getElementById('move-st').textContent = `▶ ${cmd.split(' ')[1]}`;
-  await queueMoveCommand(`MOVE SPEED ${moveSpeedValue()}`, { log: false });
-  const d = await queueMoveCommand(cmd);
+  await queueMoveCommand(`MOVE SPEED ${moveSpeedValue()}`, { log: false, generation });
+  if (generation !== moveGeneration) return;
+  const d = await queueMoveCommand(cmd, { generation });
+  if (generation !== moveGeneration) return;
   if (!d || !d.ok) {
     activeMoveKey = null;
     activeMoveCommand = null;
@@ -3816,11 +3854,66 @@ async function startMove(cmd, sourceKey = null) {
 }
 
 async function stopMove() {
+  const stopCommand = activeMoveCommand === 'MOVE AUTO' ? 'MOVE ESTOP' : 'MOVE STOP';
+  ++moveGeneration;
   clearMovePing();
+  clearInterval(autoStatusTimer);
+  autoStatusTimer = null;
   activeMoveKey = null;
   activeMoveCommand = null;
-  const d = await queueMoveCommand('MOVE STOP');
+  const d = await queueMoveCommand(stopCommand);
   document.getElementById('move-st').textContent = `■ ${d?.response || 'STOP'}`;
+}
+
+function parseAutoStatus(response) {
+  const line = String(response || '').split(/\r?\n/).find(value => value.startsWith('STATUS:'));
+  if (!line) return null;
+  const fields = Object.fromEntries(line.slice(7).split(';').map(value => value.split('=')));
+  const distance = Number(fields.DISTANCE_MM);
+  if (fields.VERSION !== '5' || !Number.isInteger(distance) || distance < -1 || distance > 4000) return null;
+  if (!['VALID', 'READY', 'AUTO', 'MOVING'].every(key => ['0', '1'].includes(fields[key]))) return null;
+  if (fields.VALID === '1' && distance < 20) return null;
+  if (fields.READY === '1' && (fields.VALID !== '1' || distance < 600)) return null;
+  return { valid: fields.VALID === '1', ready: fields.READY === '1', auto: fields.AUTO === '1', moving: fields.MOVING === '1', distance, reason: fields.REASON || '' };
+}
+
+async function checkAutoSensor() {
+  if (autoStatusBusy) return null;
+  autoStatusBusy = true;
+  const label = document.getElementById('auto-range-status');
+  try {
+    if (activeMoveCommand && activeMoveCommand !== 'MOVE AUTO') await stopMove();
+    const result = await queueMoveCommand('MOVE STATUS', { log: false });
+    const status = result?.ok ? parseAutoStatus(result.response) : null;
+    if (!status) {
+      label.textContent = robotConnected.move ? 'MOVE v5 firmware va sensorni tekshiring.' : 'Avval MOVE ESP32’ni ulang.';
+      document.getElementById('auto-start').disabled = true;
+      if (activeMoveCommand === 'MOVE AUTO') await stopMove();
+      return null;
+    }
+    label.textContent = status.valid ? `Oldindagi masofa ${status.distance} mm · ${status.reason}` : 'HC-SR04 o‘lchovi yo‘q. Ulanishni tekshiring.';
+    document.getElementById('auto-start').disabled = !status.ready || status.auto;
+    if (activeMoveCommand === 'MOVE AUTO' && (!status.auto || !status.moving || !status.valid)) await stopMove();
+    return status;
+  } catch {
+    label.textContent = 'Sensor holatini o‘qib bo‘lmadi.';
+    document.getElementById('auto-start').disabled = true;
+    if (activeMoveCommand === 'MOVE AUTO') await stopMove();
+    return null;
+  } finally {
+    autoStatusBusy = false;
+  }
+}
+
+async function startAutoMove() {
+  const generation = moveGeneration;
+  const status = await checkAutoSensor();
+  if (!status?.ready || generation !== moveGeneration) return;
+  await startMove('MOVE AUTO');
+  if (activeMoveCommand === 'MOVE AUTO') {
+    clearInterval(autoStatusTimer);
+    autoStatusTimer = setInterval(checkAutoSensor, 500);
+  }
 }
 
 async function mc(cmd) {
@@ -3852,6 +3945,12 @@ document.addEventListener('keyup',e=>{
     e.preventDefault();
     stopMove();
   }
+});
+
+window.addEventListener('blur', () => { if (activeMoveCommand) stopMove().catch(() => {}); });
+window.addEventListener('pagehide', () => { if (activeMoveCommand) stopMove().catch(() => {}); });
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden && activeMoveCommand) stopMove().catch(() => {});
 });
 
 

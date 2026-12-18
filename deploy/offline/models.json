@@ -1,0 +1,116 @@
+{
+  "speech": [
+    {
+      "repo": "ggerganov/whisper.cpp",
+      "revision": "5359861c739e955e79d9a303bcbc70fb988958b1",
+      "file": "ggml-small-q5_1.bin",
+      "target": "stt/ggml-small-q5_1.bin",
+      "sha256": "ae85e4a935d7a567bd102fe55afc16bb595bdb618e11b2fc7591bc08120411bb"
+    },
+    {
+      "repo": "ali10x/ovoz-tts-v1",
+      "revision": "6db443b3c1984bcdf5a8f026af08c02c19206851",
+      "file": "ovoz-tts-v1.onnx",
+      "target": "tts/uz/ovoz-tts-v1.onnx",
+      "sha256": "5dda4e4d24a0079c1c0fc4a0800e7ee87bffdfeb1cbb394a75830224f7806574"
+    },
+    {
+      "repo": "ali10x/ovoz-tts-v1",
+      "revision": "6db443b3c1984bcdf5a8f026af08c02c19206851",
+      "file": "uz-frontend.mjs",
+      "target": "tts/uz/uz-frontend.mjs"
+    },
+    {
+      "repo": "ali10x/ovoz-tts-v1",
+      "revision": "6db443b3c1984bcdf5a8f026af08c02c19206851",
+      "file": "ovoz-tts-v1.json",
+      "target": "tts/uz/ovoz-tts-v1.json"
+    },
+    {
+      "repo": "ali10x/ovoz-tts-v1",
+      "revision": "6db443b3c1984bcdf5a8f026af08c02c19206851",
+      "file": "LICENSE",
+      "target": "tts/uz/LICENSE"
+    },
+    {
+      "repo": "rhasspy/piper-voices",
+      "revision": "5e5cbfd83ff2692b1220d72e3effc4a4a62c6dd7",
+      "file": "en/en_US/lessac/medium/en_US-lessac-medium.onnx",
+      "target": "tts/en/en_US-lessac-medium.onnx",
+      "sha256": "5efe09e69902187827af646e1a6e9d269dee769f9877d17b16b1b46eeaaf019f"
+    },
+    {
+      "repo": "rhasspy/piper-voices",
+      "revision": "5e5cbfd83ff2692b1220d72e3effc4a4a62c6dd7",
+      "file": "en/en_US/lessac/medium/en_US-lessac-medium.onnx.json",
+      "target": "tts/en/en_US-lessac-medium.onnx.json"
+    },
+    {
+      "repo": "rhasspy/piper-voices",
+      "revision": "5e5cbfd83ff2692b1220d72e3effc4a4a62c6dd7",
+      "file": "en/en_US/lessac/medium/MODEL_CARD",
+      "target": "tts/en/MODEL_CARD"
+    },
+    {
+      "repo": "rhasspy/piper-voices",
+      "revision": "5e5cbfd83ff2692b1220d72e3effc4a4a62c6dd7",
+      "file": "ru/ru_RU/irina/medium/ru_RU-irina-medium.onnx",
+      "target": "tts/ru/ru_RU-irina-medium.onnx",
+      "sha256": "4b728cb782e535c3042df35a7f29c08a720e72ceb3ad681d5bc786db4011fadd"
+    },
+    {
+      "repo": "rhasspy/piper-voices",
+      "revision": "5e5cbfd83ff2692b1220d72e3effc4a4a62c6dd7",
+      "file": "ru/ru_RU/irina/medium/ru_RU-irina-medium.onnx.json",
+      "target": "tts/ru/ru_RU-irina-medium.onnx.json"
+    },
+    {
+      "repo": "rhasspy/piper-voices",
+      "revision": "5e5cbfd83ff2692b1220d72e3effc4a4a62c6dd7",
+      "file": "ru/ru_RU/irina/medium/MODEL_CARD",
+      "target": "tts/ru/MODEL_CARD"
+    },
+    {
+      "repo": "navai-uz/whisper-small-uzbek",
+      "revision": "4b432caf21c2752bca3384b5df1d41cf0da2801d",
+      "file": "ggml-small-uzbek-q5_1.bin",
+      "target": "stt/ggml-small-uzbek-q5_1.bin",
+      "sha256": "1dfbe32b857f7b0856af708de4689a204ffd9225980e12811c79d8c6d1a9a996",
+      "derived": true,
+      "conversion": "whisper.cpp b5130 convert-h5-to-ggml.py, Q5_1",
+      "url": "https://github.com/Albeerte/uzmax_new/releases/download/rpi5-offline-v1.0.0/ggml-small-uzbek-q5_1.bin",
+      "bytes": 190085504
+    },
+    {
+      "repo": "unsloth/Qwen3-1.7B-GGUF",
+      "revision": "d7f544eead698dbd1f15126ef60b45a1e1933222",
+      "file": "Qwen3-1.7B-Q4_K_M.gguf",
+      "target": "llm/Qwen3-1.7B-Q4_K_M.gguf",
+      "sha256": "b139949c5bd74937ad8ed8c8cf3d9ffb1e99c866c823204dc42c0d91fa181897"
+    }
+  ],
+  "rpi5-ai-hat": [
+    {
+      "repo": "uzlm/alloma-1B-Instruct",
+      "revision": "85f5989ce6d7a982df683ff0e638ebf22830e11a",
+      "file": "alloma-1B-Instruct-Q4_K_M.gguf",
+      "target": "llm/alloma-1B-Instruct-Q4_K_M.gguf",
+      "sha256": "1eca30863402033daa1ad2eaabef26631bf12e6dd878642324ffef275e41304a",
+      "derived": true,
+      "conversion": "llama.cpp b13171, F16 to Q4_K_M, verified Llama 3 pre-tokenizer",
+      "url": "https://github.com/Albeerte/uzmax_new/releases/download/rpi5-offline-v1.0.0/Llama-Alloma-1B-Instruct-Q4_K_M.gguf",
+      "bytes": 807184160
+    }
+  ],
+  "jetson-orin-nano": [
+    {
+      "repo": "uzlm/alloma-3B-Instruct",
+      "revision": "f8261c1c6ff62242269bd9e86521e9bc43695122",
+      "file": "alloma-3B-Instruct-Q4_K_M.gguf",
+      "target": "llm/alloma-3B-Instruct-Q4_K_M.gguf",
+      "sha256": "78989177a551ca8f999e9dfe0166949eecbf3fe647a15610e760dee2fc23c9f4",
+      "derived": true,
+      "conversion": "llama.cpp b13171, F16 to Q4_K_M, verified Llama 3 pre-tokenizer"
+    }
+  ]
+}

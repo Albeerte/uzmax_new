@@ -7,12 +7,16 @@ import requests
 
 from dotenv import load_dotenv
 from openai import AsyncOpenAI
+from .local_config import offline_enabled, loopback_url
+from .local_text import AllomaDecoder, encode_alloma
 
 load_dotenv()
 
 logger = logging.getLogger("uzmax.llm")
 
 try:
+    if offline_enabled():
+        raise ImportError("Offline profile")
     from google import genai
     _HAS_GEMINI = True
 except ImportError:
@@ -41,6 +45,25 @@ class OpenAIClient:
     """Multi-provider Cloud LLM Client (DeepSeek/OpenAI chat + Google Gemini fallback)."""
 
     def __init__(self, api_key: str = None, model: str = None):
+        self.brain = None
+        if os.getenv("ROBOT_BRAIN_URL"):
+            from .brain import BrainClient
+            self.brain = BrainClient(os.environ["ROBOT_BRAIN_URL"])
+        self.offline = offline_enabled()
+        self.language = "uz-UZ"
+        self.alloma = self.offline and os.getenv("LOCAL_LLM_FAMILY") == "alloma"
+        if self.offline:
+            import httpx
+            self.provider = "local"
+            self.model = model or os.getenv("LOCAL_LLM_MODEL", "uzmax-local")
+            self.client = AsyncOpenAI(api_key="local", max_retries=1,
+                timeout=float(os.getenv("LOCAL_LLM_TIMEOUT", "120")),
+                base_url=loopback_url(os.getenv("LOCAL_LLM_URL", "http://127.0.0.1:8090/v1")),
+                http_client=httpx.AsyncClient(trust_env=False))
+            self.transcription_client = None
+            self.gemini_client = None
+            self.yandex_available = False
+            return
         deepseek_key = configured_secret(os.getenv("DEEPSEEK_API_KEY"))
         openai_key = configured_secret(api_key or os.getenv("OPENAI_API_KEY"))
         self.client = None
@@ -100,6 +123,19 @@ class OpenAIClient:
         if "/" in model:
             return f"gpt://{self.yandex_folder_id}/{model}"
         return f"gpt://{self.yandex_folder_id}/{model}/latest"
+
+    async def aclose(self):
+        if self.brain is not None:
+            await self.brain.close()
+        if self.client is not None:
+            await self.client.close()
+        if self.transcription_client is not None:
+            await self.transcription_client.close()
+
+    def active_model(self):
+        if self.alloma and self.language != "uz-UZ":
+            return os.getenv("LOCAL_LLM_MULTILINGUAL_MODEL", self.model)
+        return self.model
 
     @staticmethod
     def _message_text(content) -> str:
@@ -186,18 +222,32 @@ class OpenAIClient:
     async def _stream_text(self, messages: list):
         if self.client:
             try:
+                decoder = AllomaDecoder() if self.alloma and self.language == "uz-UZ" else None
                 response = await self.client.chat.completions.create(
-                    model=self.model,
+                    model=self.active_model(),
                     messages=messages,
                     stream=True,
+                    **({"max_tokens": int(os.getenv("LOCAL_LLM_MAX_TOKENS", "192")), "temperature": 0.3,
+                        "extra_body": {"chat_template_kwargs": {"enable_thinking": False}}} if self.offline else {}),
                 )
-                async for chunk in response:
-                    if chunk.choices:
-                        content = chunk.choices[0].delta.content
-                        if content:
-                            yield content
+                try:
+                    async for chunk in response:
+                        if chunk.choices:
+                            content = chunk.choices[0].delta.content
+                            if content:
+                                decoded = decoder.feed(content) if decoder else content
+                                if decoded:
+                                    yield decoded
+                    if decoder:
+                        remaining = decoder.finish()
+                        if remaining:
+                            yield remaining
+                finally:
+                    await response.close()
                 return
             except Exception as exc:
+                if self.offline:
+                    raise RuntimeError("Lokal LLM javob bermadi. llama-server holatini tekshiring.") from exc
                 logger.warning("[LLM] %s request failed, trying fallback: %s", self.provider, safe_error(exc))
 
         async for content in self._stream_fallback_text(messages):
@@ -206,6 +256,30 @@ class OpenAIClient:
     async def get_response_stream(self, messages: list, tools=None, tool_executor=None,
                                   max_tool_rounds: int = 4):
         """Stream assistant reply with tool calling & fallback support."""
+        if self.brain is not None:
+            async for content in self.brain.stream(messages):
+                yield content
+            return
+        if self.offline and len(messages) > 13:
+            messages = [messages[0], *messages[-12:]]
+        if self.offline:
+            # Registration and queue changes are validated in the application.
+            # A compact text request fits the small device's context reliably.
+            tools = None
+            recent = []
+            remaining = 3200
+            for message in reversed(messages[1:]):
+                content = self._message_text(message.get("content"))
+                if recent and len(content) > remaining:
+                    break
+                content = content[:remaining]
+                recent.append({**message, "content": content})
+                remaining -= len(content)
+                if remaining <= 0:
+                    break
+            messages = [messages[0], *reversed(recent)]
+            if self.alloma and self.language == "uz-UZ":
+                messages = [{**message, "content": encode_alloma(message["content"])} for message in messages]
         if self.client is None and self.gemini_client is None and not self.yandex_available:
             yield "LLM API kaliti sozlanmagan. Iltimos, .env fayliga DEEPSEEK_API_KEY, OPENAI_API_KEY, GEMINI_API_KEY yoki YANDEX_API_KEY kiriting."
             return
@@ -219,12 +293,18 @@ class OpenAIClient:
         for _ in range(max_tool_rounds):
             try:
                 response = await self.client.chat.completions.create(
-                    model=self.model,
+                    model=self.active_model(),
                     messages=working,
                     tools=tools,
                     tool_choice="auto",
+                    **({"max_tokens": int(os.getenv("LOCAL_LLM_MAX_TOKENS", "192")), "temperature": 0.3,
+                        "extra_body": {"chat_template_kwargs": {"enable_thinking": False}}} if self.offline else {}),
                 )
             except Exception as exc:
+                if self.offline:
+                    async for content in self._stream_text(messages):
+                        yield content
+                    return
                 logger.warning("[LLM] tool-capable provider failed, using text fallback: %s", safe_error(exc))
                 async for content in self._stream_fallback_text(messages):
                     yield content
@@ -294,7 +374,7 @@ class OpenAIClient:
 
         if self.client:
             response = await self.client.chat.completions.create(
-                model=self.model,
+                model=self.active_model(),
                 messages=[
                     {
                         "role": "system",
@@ -310,6 +390,8 @@ class OpenAIClient:
                     {"role": "user", "content": text},
                 ],
                 temperature=0,
+                **({"max_tokens": 96, "extra_body": {"chat_template_kwargs": {"enable_thinking": False}}}
+                   if self.offline else {}),
             )
             content = response.choices[0].message.content or "{}"
         else:
@@ -329,6 +411,8 @@ class OpenAIClient:
             )
             content = res.text if res else "{}"
 
+        if self.alloma:
+            content = content.replace("APST", "'")
         content = content.strip().lstrip("```json").lstrip("```").rstrip("```").strip()
         try:
             data = json.loads(content)

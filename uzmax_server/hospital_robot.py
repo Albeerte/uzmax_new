@@ -1,4 +1,5 @@
 import sqlite3
+import os
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -15,7 +16,7 @@ from pydantic import BaseModel
 app = FastAPI(title="UZMAX Hospital Robot Chatbot")
 router = APIRouter()
 
-DB_PATH = Path(__file__).resolve().parent / "data" / "hospital_robot.db"
+DB_PATH = Path(os.getenv("UZMAX_DATA_DIR", str(Path(__file__).resolve().parent / "data"))) / "hospital_robot.db"
 
 # Simple in-memory conversation state for standalone testing.
 sessions: dict[str, dict[str, Any]] = {}

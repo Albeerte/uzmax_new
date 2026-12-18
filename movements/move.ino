@@ -1,5 +1,5 @@
 // ============================================================
-// UzMAX MOVE CONTROLLER v4 - ESP32
+// RoboMed MOVE CONTROLLER v5 - ESP32 + TMC2209 + HC-SR04
 // Hold-to-move dashboard control for 2 stepper motors.
 //
 // Dashboard protocol:
@@ -11,6 +11,9 @@
 //   MOVE RIGHT        -> pivot/turn right
 //   MOVE PING         -> keepalive while button/key is held
 //   MOVE STOP         -> stop when button/key is released
+//   MOVE AUTO         -> forward creep, stop on obstacle/sensor fault
+//   MOVE STATUS       -> STATUS:VERSION=5;...
+//   MOVE ESTOP        -> immediate end of STEP pulses
 //
 // Also supports test commands:
 //   left_fwd, left_back, right_fwd, right_back
@@ -39,12 +42,151 @@
 #define DECEL_STEPS          120
 #define SERIAL_CHECK_STEPS    10
 #define KEEPALIVE_TIMEOUT_MS 350
+#define RANGE_TRIG_PIN        32
+#define RANGE_ECHO_PIN        34
+#define RANGE_CYCLE_US     70000UL
+#define RANGE_TIMEOUT_US   30000UL
+#define RANGE_STALE_MS       250UL
+#define AUTO_STOP_MM         500
+#define AUTO_CLEAR_MM        600
+#define AUTO_MAX_SPEED        25
+
+// The current dashboard's forward button sends MOVE BACK. Keep that
+// calibrated direction mapping for AUTO as well.
+#define AUTO_USES_MOVE_BACK true
 
 String queuedCommand = "";
 volatile bool stopRequested = false;
+bool hardStopRequested = false;
 bool motorRunning = false;
+bool autoMode = false;
+bool fixedMoveActive = false;
 int currentSpeed = 60;
 unsigned long lastKeepAlive = 0;
+const char* stopReason = "IDLE";
+
+volatile bool echoWaiting = false;
+volatile bool echoHigh = false;
+volatile bool echoReady = false;
+volatile uint32_t echoRiseUs = 0;
+volatile uint32_t echoWidthUs = 0;
+uint32_t rangeStartedUs = 0;
+uint32_t lastRangeTriggerUs = 0;
+uint32_t lastRangeMs = 0;
+int frontDistanceMm = -1;
+bool rangeValid = false;
+uint8_t clearRangeSamples = 0;
+
+void IRAM_ATTR rangeEchoChanged() {
+  if (!echoWaiting) return;
+  const uint32_t now = micros();
+  if (digitalRead(RANGE_ECHO_PIN)) {
+    echoRiseUs = now;
+    echoHigh = true;
+  } else if (echoHigh) {
+    echoWidthUs = now - echoRiseUs;
+    echoReady = true;
+    echoWaiting = false;
+    echoHigh = false;
+  }
+}
+
+bool frontRangeFresh() {
+  return rangeValid && (uint32_t)(millis() - lastRangeMs) <= RANGE_STALE_MS;
+}
+
+void updateRangeSensor() {
+  const uint32_t now = micros();
+  uint32_t width = 0;
+  bool ready = false;
+  noInterrupts();
+  if (echoReady) {
+    width = echoWidthUs;
+    echoReady = false;
+    ready = true;
+  }
+  interrupts();
+  if (ready) {
+    // HC-SR04 datasheet uses 340 m/s, giving 0.17 mm per microsecond.
+    frontDistanceMm = (int)((width * 17UL + 50) / 100);
+    rangeValid = width > 0 && width <= RANGE_TIMEOUT_US && frontDistanceMm >= 20 && frontDistanceMm <= 4000;
+    lastRangeMs = millis();
+    if (rangeValid && frontDistanceMm >= AUTO_CLEAR_MM) {
+      if (clearRangeSamples < 3) clearRangeSamples++;
+    } else {
+      clearRangeSamples = 0;
+    }
+  }
+  if (echoWaiting && (uint32_t)(now - rangeStartedUs) > RANGE_TIMEOUT_US) {
+    noInterrupts();
+    echoWaiting = false;
+    echoHigh = false;
+    interrupts();
+    rangeValid = false;
+    clearRangeSamples = 0;
+  }
+  if (!echoWaiting && (uint32_t)(now - lastRangeTriggerUs) >= RANGE_CYCLE_US) {
+    noInterrupts();
+    echoReady = false;
+    echoHigh = false;
+    echoWaiting = true;
+    interrupts();
+    rangeStartedUs = now;
+    lastRangeTriggerUs = now;
+    digitalWrite(RANGE_TRIG_PIN, HIGH);
+    delayMicroseconds(10);
+    digitalWrite(RANGE_TRIG_PIN, LOW);
+  }
+  if (autoMode && (!frontRangeFresh() || frontDistanceMm <= AUTO_STOP_MM)) {
+    stopReason = frontRangeFresh() ? "OBSTACLE" : "SENSOR";
+    hardStopRequested = true;
+    stopRequested = true;
+    queuedCommand = "";
+  }
+}
+
+void printMoveStatus() {
+  Serial.print("STATUS:VERSION=5;DISTANCE_MM=");
+  Serial.print(frontRangeFresh() ? frontDistanceMm : -1);
+  Serial.print(";VALID="); Serial.print(frontRangeFresh() ? 1 : 0);
+  Serial.print(";READY="); Serial.print(frontRangeFresh() && clearRangeSamples >= 3 ? 1 : 0);
+  Serial.print(";AUTO="); Serial.print(autoMode ? 1 : 0);
+  Serial.print(";MOVING="); Serial.print(motorRunning ? 1 : 0);
+  Serial.print(";SPEED="); Serial.print(currentSpeed);
+  Serial.print(";STOP_MM="); Serial.print(AUTO_STOP_MM);
+  Serial.print(";REASON="); Serial.println(stopReason);
+}
+
+bool readSerialCommand(String& command) {
+  static char buffer[96];
+  static size_t used = 0;
+  static bool dropping = false;
+  static uint32_t lastByteMs = 0;
+  if (used && (uint32_t)(millis() - lastByteMs) > 100) {
+    used = 0; dropping = true;
+    if (motorRunning) { queuedCommand = ""; hardStopRequested = true; stopReason = "SERIAL"; }
+  }
+  while (Serial.available()) {
+    const char ch = (char)Serial.read();
+    lastByteMs = millis();
+    if (ch == '\r') continue;
+    if (ch == '\n') {
+      if (dropping) { dropping = false; used = 0; continue; }
+      buffer[used] = '\0';
+      command = String(buffer);
+      used = 0;
+      return true;
+    }
+    if (dropping) continue;
+    if (used >= sizeof(buffer) - 1) {
+      used = 0; dropping = true;
+      if (motorRunning) { queuedCommand = ""; hardStopRequested = true; stopReason = "SERIAL"; }
+      continue;
+    }
+    buffer[used++] = ch;
+  }
+  return false;
+}
 
 int speedToPulseDelay(int speed) {
   speed = constrain(speed, 0, 100);
@@ -117,14 +259,17 @@ void applyBothDirection(bool leftForward, bool rightForward) {
 }
 
 void checkSerial() {
-  if (motorRunning && millis() - lastKeepAlive > KEEPALIVE_TIMEOUT_MS) {
+  updateRangeSensor();
+  if (motorRunning && !fixedMoveActive && millis() - lastKeepAlive > KEEPALIVE_TIMEOUT_MS) {
     stopRequested = true;
+    hardStopRequested = true;
+    queuedCommand = "";
+    stopReason = "WATCHDOG";
     return;
   }
 
-  if (!Serial.available()) return;
-
-  String incoming = Serial.readStringUntil('\n');
+  String incoming;
+  if (!readSerialCommand(incoming)) return;
   incoming.trim();
   incoming.toUpperCase();
   if (incoming.length() == 0) return;
@@ -139,15 +284,37 @@ void checkSerial() {
     return;
   }
 
+  if (incoming == "MOVE STATUS") {
+    printMoveStatus();
+    return;
+  }
+
+  if (incoming == "MOVE ESTOP") {
+    queuedCommand = "";
+    stopRequested = true;
+    hardStopRequested = true;
+    stopReason = "ESTOP";
+    return;
+  }
+
   if (incoming.startsWith("MOVE SPEED ")) {
     currentSpeed = constrain(incoming.substring(11).toInt(), 0, 100);
+    if (autoMode) currentSpeed = min(currentSpeed, AUTO_MAX_SPEED);
+    if (currentSpeed == 0) {
+      queuedCommand = "";
+      stopRequested = true;
+      hardStopRequested = true;
+      stopReason = "SPEED_ZERO";
+    }
     Serial.print("OK:SPEED ");
     Serial.println(currentSpeed);
     return;
   }
 
   if (incoming == "MOVE STOP" || incoming == "STOP") {
+    queuedCommand = "";
     stopRequested = true;
+    stopReason = "MANUAL";
     return;
   }
 
@@ -161,6 +328,7 @@ void continuousBoth(bool leftForward, bool rightForward) {
 
   motorRunning = true;
   stopRequested = false;
+  hardStopRequested = false;
   lastKeepAlive = millis();
 
   int accelStep = 0;
@@ -170,6 +338,8 @@ void continuousBoth(bool leftForward, bool rightForward) {
   bool decelerating = false;
 
   while (true) {
+    updateRangeSensor();
+    if (hardStopRequested) break;
     int targetDelay = speedToPulseDelay(currentSpeed);
 
     if (!decelerating) {
@@ -192,6 +362,7 @@ void continuousBoth(bool leftForward, bool rightForward) {
   }
 
   motorRunning = false;
+  autoMode = false;
   disableAllDrivers();
   Serial.println("OK:STOP");
 }
@@ -202,6 +373,7 @@ void continuousSingle(int stepPin, int dirPin, int enPin, bool dir) {
 
   motorRunning = true;
   stopRequested = false;
+  hardStopRequested = false;
   lastKeepAlive = millis();
 
   int accelStep = 0;
@@ -211,6 +383,8 @@ void continuousSingle(int stepPin, int dirPin, int enPin, bool dir) {
   bool decelerating = false;
 
   while (true) {
+    updateRangeSensor();
+    if (hardStopRequested) break;
     int targetDelay = speedToPulseDelay(currentSpeed);
 
     if (!decelerating) {
@@ -238,38 +412,61 @@ void continuousSingle(int stepPin, int dirPin, int enPin, bool dir) {
 }
 
 void fixedSingle(int stepPin, int dirPin, int enPin, bool dir, int steps, int pulseDelay) {
+  fixedMoveActive = true;
+  motorRunning = true;
+  stopRequested = false;
+  hardStopRequested = false;
   digitalWrite(enPin, DRIVER_ENABLE_LEVEL);
   digitalWrite(dirPin, dir ? HIGH : LOW);
   for (int i = 0; i < steps; i++) {
+    if (i % SERIAL_CHECK_STEPS == 0) checkSerial();
+    if (stopRequested || hardStopRequested) break;
     pulsePin(stepPin, pulseDelay);
   }
+  motorRunning = false;
+  fixedMoveActive = false;
   disableAllDrivers();
 }
 
 void fixedBoth(bool leftForward, bool rightForward, int steps, int pulseDelay) {
+  fixedMoveActive = true;
+  motorRunning = true;
+  stopRequested = false;
+  hardStopRequested = false;
   enableAllDrivers();
   applyBothDirection(leftForward, rightForward);
   for (int i = 0; i < steps; i++) {
+    if (i % SERIAL_CHECK_STEPS == 0) checkSerial();
+    if (stopRequested || hardStopRequested) break;
     pulseBoth(pulseDelay);
   }
+  motorRunning = false;
+  fixedMoveActive = false;
   disableAllDrivers();
 }
 
 void runDemo() {
   Serial.println("DEMO:START");
   fixedSingle(RIGHT_STEP_PIN, RIGHT_DIR_PIN, RIGHT_EN_PIN, true, 1000, 700);
+  if (stopRequested || hardStopRequested) return;
   delay(300);
   fixedSingle(RIGHT_STEP_PIN, RIGHT_DIR_PIN, RIGHT_EN_PIN, false, 1000, 700);
+  if (stopRequested || hardStopRequested) return;
   delay(300);
   fixedSingle(LEFT_STEP_PIN, LEFT_DIR_PIN, LEFT_EN_PIN, false, 1000, 700);
+  if (stopRequested || hardStopRequested) return;
   delay(300);
   fixedSingle(LEFT_STEP_PIN, LEFT_DIR_PIN, LEFT_EN_PIN, true, 1000, 700);
+  if (stopRequested || hardStopRequested) return;
   delay(300);
   fixedBoth(true, false, 1400, 700);
+  if (stopRequested || hardStopRequested) return;
   delay(300);
   fixedBoth(false, true, 1400, 700);
+  if (stopRequested || hardStopRequested) return;
   delay(300);
   fixedBoth(true, true, 1400, 700);
+  if (stopRequested || hardStopRequested) return;
   delay(300);
   fixedBoth(false, false, 1400, 700);
   Serial.println("DEMO:END");
@@ -307,8 +504,35 @@ void handleCommand(String input) {
     return;
   }
 
-  if (input == "MOVE STOP" || input == "STOP") {
+  if (input == "MOVE STATUS") {
+    printMoveStatus();
+    return;
+  }
+
+  if (input == "MOVE AUTO") {
+    if (currentSpeed <= 0) {
+      Serial.println("ERR:ZERO_SPEED");
+      return;
+    }
+    updateRangeSensor();
+    if (!frontRangeFresh() || frontDistanceMm < AUTO_CLEAR_MM || clearRangeSamples < 3) {
+      Serial.println("ERR:SENSOR_NOT_READY_OR_BLOCKED");
+      return;
+    }
+    currentSpeed = constrain(currentSpeed, 1, AUTO_MAX_SPEED);
+    autoMode = true;
+    stopReason = "RUNNING";
+    Serial.println("OK:AUTO");
+    continuousBoth(AUTO_USES_MOVE_BACK, !AUTO_USES_MOVE_BACK);
+    return;
+  }
+
+  if (input == "MOVE STOP" || input == "STOP" || input == "MOVE ESTOP") {
+    queuedCommand = "";
     stopRequested = true;
+    hardStopRequested = true;
+    autoMode = false;
+    stopReason = "MANUAL";
     motorRunning = false;
     disableAllDrivers();
     Serial.println("OK:STOP");
@@ -352,8 +576,14 @@ void handleCommand(String input) {
     Serial.println("ERR:UNKNOWN");
     return;
   }
+  if (currentSpeed <= 0) {
+    Serial.println("ERR:ZERO_SPEED");
+    return;
+  }
 
   stopRequested = false;
+  hardStopRequested = false;
+  stopReason = "RUNNING";
   lastKeepAlive = millis();
 
   if (direction == "FWD") {
@@ -388,6 +618,10 @@ void setup() {
   pinMode(RIGHT_STEP_PIN, OUTPUT);
   pinMode(RIGHT_DIR_PIN, OUTPUT);
   pinMode(RIGHT_EN_PIN, OUTPUT);
+  pinMode(RANGE_TRIG_PIN, OUTPUT);
+  digitalWrite(RANGE_TRIG_PIN, LOW);
+  pinMode(RANGE_ECHO_PIN, INPUT);
+  attachInterrupt(digitalPinToInterrupt(RANGE_ECHO_PIN), rangeEchoChanged, CHANGE);
 
   digitalWrite(LEFT_STEP_PIN, LOW);
   digitalWrite(LEFT_DIR_PIN, LOW);
@@ -396,10 +630,11 @@ void setup() {
 
   disableAllDrivers();
   Serial.println("DEVICE:MOVE");
-  Serial.println("MOVE VERSION 4 READY");
+  Serial.println("MOVE VERSION 5 READY TMC2209 HCSR04");
 }
 
 void loop() {
+  updateRangeSensor();
   if (queuedCommand.length() > 0) {
     String next = queuedCommand;
     queuedCommand = "";
@@ -407,9 +642,8 @@ void loop() {
     return;
   }
 
-  if (!Serial.available()) return;
-
-  String command = Serial.readStringUntil('\n');
+  String command;
+  if (!readSerialCommand(command)) return;
   command.trim();
   handleCommand(command);
 }

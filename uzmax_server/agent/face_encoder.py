@@ -7,6 +7,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 from PIL import Image
+from .local_config import offline_enabled
 
 logger = logging.getLogger("uzmax.face_encoder")
 
@@ -37,6 +38,9 @@ class FaceEncoder:
 
         if _HAS_INSIGHTFACE:
             try:
+                local_pack = self.model_root / "models" / self.model_name
+                if offline_enabled() and not all((local_pack / name).is_file() for name in ["det_500m.onnx", "w600k_mbf.onnx"]):
+                    raise RuntimeError("Offline face models are missing. Run the offline model preparation step.")
                 providers = ["CPUExecutionProvider"]
                 app = FaceAnalysis(
                     name=self.model_name,

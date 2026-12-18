@@ -1,0 +1,7 @@
+{
+  "id": "jetson-orin-nano", "label": "UZMAX Jetson Orin Nano",
+  "target_ram_gb": 8, "os": "JetPack 6.2.x, Ubuntu 22.04, Python 3.10",
+  "cuda": true, "threads": 4, "context": 2048, "llm_family": "alloma",
+  "llm_file": "llm/alloma-3B-Instruct-Q4_K_M.gguf",
+  "stt_file": "stt/ggml-small-q5_1.bin", "stt_backend": "whisper_cpp"
+}

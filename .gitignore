@@ -21,6 +21,14 @@ certs/
 .DS_Store
 .idea/
 .vscode/
+.runtime/
+models/offline/
+deploy/offline/bin/
+deploy/offline/build/
+deploy/offline/active-profile.txt
+/output/
+/tmp/
+*.log
 
 # ── Runtime data (face vectors, DB, queues, snapshots) ──
 # Keep the directory layout/examples, ignore generated state.
