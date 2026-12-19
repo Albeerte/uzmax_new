@@ -174,7 +174,7 @@ Ro‘yxatdan o‘tish paytida `face_identity.registration_id` serverning `regist
 | `stt_partial` | `text` — gap davomida taxminiy matn |
 | `stt_final` | `text` — yakuniy tanilgan nutq |
 | `stt_empty` | Nutq aniqlanmadi |
-| `response_started` | `response_id` |
+| `response_started` | `response_id`, `tts_provider`, `tts_voice` |
 | `hospital_guidance` | `response_id`, `guidance`: intent, reply, route?, doctor?, sources, is_demo |
 | `llm_partial` | `response_id`, `text` — javob matni bo‘lagi |
 | `llm_done` | `response_id`, `text` — to‘liq javob |
@@ -186,7 +186,7 @@ Ro‘yxatdan o‘tish paytida `face_identity.registration_id` serverning `regist
 | `registration_cancelled` | Ro‘yxatga olish tugatildi |
 | `patient_registered` | `person`, `queue` |
 | `queue_updated` | `queue` |
-| `chat_error` | `message` |
+| `chat_error` | `message`; DeepSeek xatosida `provider`, `status_code` (401/402/429) |
 
 `response_id` mos kelmagan eski audio/matnni ijro qilmang. `llm_done` kelishi audio ham tugaganini bildirmaydi — `tts_end` va ijro tugashini kuting. Audio tezligini `sample_rate` dan oling: bulutda odatda 48000, lokal profilda 24000 bo‘lishi mumkin. `tts_text` uchun eski mijoz kodi bor, ammo joriy server bu xabarni yubormaydi.
 
@@ -222,6 +222,6 @@ bash START_RPI5_CLOUD.sh --test-api
 bash START_RPI5_CLOUD.sh
 ```
 
-`--test-api` tanlangan STT/TTS va DeepSeek so‘rovlarini bajaradi, natijani maxfiy kalitni chiqarmasdan ko‘rsatadi. Kalitni almashtirgandan keyin yangi chat ulanishi/serverni qayta ishga tushirish kerak bo‘lishi mumkin. To‘liq o‘rnatish uchun [RPi bulut profili](RPI5_CLOUD_UZ.md).
+`--test-api` tanlangan STT/TTS va DeepSeek so‘rovlarini bajaradi, natijani maxfiy kalitni chiqarmasdan ko‘rsatadi. Settings’da LLM kaliti yoki modeli saqlanganda ochiq chat keyingi javobda yangilanadi; `.env` faylini qo‘lda tahrirlash serverni qayta boshlashni talab qiladi. DeepSeek 401 kalitni, 402 hisob balansini tekshirish kerakligini bildiradi. To‘liq o‘rnatish uchun [RPi bulut profili](RPI5_CLOUD_UZ.md).
 
 Standart FastAPI yordamchi manzillari `/docs`, `/redoc`, `/openapi.json` va Swagger OAuth redirect’i ham bor; statik fayllar `/static/...` da. Ular yuqoridagi 50 amaliy operatsiyaga qo‘shib sanalmagan. Bu hujjat to‘liq endpoint inventari; barcha yozish va apparat buyruqlari amalda bajarib sinovdan o‘tkazildi degani emas.

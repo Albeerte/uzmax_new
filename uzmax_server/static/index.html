@@ -2257,9 +2257,9 @@ function buildSettingsUI(){
         <div class="card-head"><span class="card-title">Local hardware notes</span></div>
         <div class="card-body">
           <div class="gesture-help">
-            Yandex keys power Uzbek STT/TTS. DeepSeek is used for chatbot replies when <code>DEEPSEEK_API_KEY</code> is set; OpenAI remains available for Whisper STT or as a fallback chatbot provider.
-            Face ID runs locally with InsightFace. After saving, new chat and face requests use the updated values.
-            Uzbek TTS defaults to <code>yulduz</code> on SpeechKit v3. <code>zamira</code> and <code>nigora</code> are available presets.
+            UzVoiceLab o‘zbekcha STT va Fotima hamshira ovozini beradi; Yandex boshqa tanlangan nutq yo‘llari uchun ishlaydi.
+            DeepSeek suhbat javobini tayyorlaydi. Kalit yoki model saqlanganda ochiq chat keyingi javobda yangi sozlamani oladi.
+            DeepSeek 401 qaytarsa kalitni, 402 qaytarsa hisob balansini tekshiring. Face ID lokal InsightFace orqali ishlaydi.
           </div>
           <pre style="font-size:.78rem;background:var(--muted-lt);padding:12px;border-radius:8px;border:1px solid var(--border);overflow-x:auto;color:var(--text2);margin-top:10px;">RPi thermal setup:
 sudo raspi-config
@@ -2321,7 +2321,7 @@ async function saveSettings(){
     });
     const data = await res.json();
     if (!data.ok) throw new Error(data.message || 'Save failed');
-    setSettingsStatus('Saved to ' + (data.path || 'uzmax_server/.env'), 'ok');
+    setSettingsStatus('Saved. AI kaliti va modeli keyingi javobda yangilanadi.', 'ok');
   } catch(e) {
     setSettingsStatus('Save failed: ' + e.message, 'err');
   }

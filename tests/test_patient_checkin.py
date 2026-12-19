@@ -107,6 +107,57 @@ class PatientCheckInTests(unittest.TestCase):
         self.assertTrue(spoken)
         self.assertIn('305-xona', reply)
 
+    def test_changed_deepseek_key_refreshes_open_chat_without_losing_history(self):
+        created, closed, histories = [], [], []
+        class ConfiguredChat(OfflineChat):
+            def __init__(self):
+                self.key=os.environ.get('DEEPSEEK_API_KEY')
+                created.append(self.key)
+            async def aclose(self):
+                closed.append(self.key)
+            async def get_response_stream(self, messages, **kwargs):
+                histories.append([dict(message) for message in messages])
+                yield 'Birinchi javob.' if self.key=='test-old-key' else 'Yangi javob.'
+        with patch.dict(os.environ, {'DEEPSEEK_API_KEY':'test-old-key'}), \
+                patch.object(server, 'OpenAIClient', ConfiguredChat), \
+                self.client.websocket_connect('/ws/chat') as ws:
+            ws.send_json({'type':'set_settings','live_mode':True})
+            ws.send_json({'type':'text_message','text':'Robotlar odamlarga qanday yordam beradi?'})
+            first, _=self.read_response(ws)
+            self.assertEqual(first, 'Birinchi javob.')
+            os.environ['DEEPSEEK_API_KEY']='test-new-key'
+            ws.send_json({'type':'text_message','text':'Ushbu fikrni davom ettiring.'})
+            second, _=self.read_response(ws)
+            self.assertEqual(second, 'Yangi javob.')
+            self.assertIn('test-old-key', closed)
+        self.assertEqual(created, ['test-old-key','test-new-key'])
+        self.assertTrue(any(message.get('content')=='Birinchi javob.' for message in histories[-1]))
+
+    def test_deepseek_auth_and_balance_errors_are_visible_without_exposing_provider_details(self):
+        for status, keyword in ((401,'kalit'), (402,'balans')):
+            with self.subTest(status=status):
+                class ProviderError(Exception):
+                    status_code=status
+                class UnavailableChat(OfflineChat):
+                    provider='deepseek'
+                    async def get_response_stream(self, *args, **kwargs):
+                        try:
+                            raise ProviderError('private provider response must not reach the browser')
+                        except ProviderError as exc:
+                            raise RuntimeError('DeepSeek request failed') from exc
+                        yield ''
+                with patch.object(server, 'OpenAIClient', UnavailableChat), \
+                        self.client.websocket_connect('/ws/chat') as ws:
+                    ws.send_json({'type':'set_settings','live_mode':True})
+                    ws.send_json({'type':'text_message','text':'Robotlar odamlarga qanday yordam beradi?'})
+                    reply, events=self.read_response(ws)
+                errors=[event for event in events if event['type']=='chat_error']
+                self.assertTrue(errors, 'DeepSeek failure was hidden behind an ordinary reply')
+                self.assertEqual(errors[0]['status_code'],status)
+                self.assertIn(keyword,errors[0]['message'].lower())
+                self.assertNotIn('private provider',str(events))
+                self.assertIn('mavjud emas',reply)
+
     def test_headache_is_not_a_greeting_or_english(self):
         text = "biroz boshim og\u02bbriyapti"
         self.assertFalse(server.is_patient_greeting(text))

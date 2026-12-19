@@ -41,6 +41,24 @@ def safe_error(exc: Exception) -> str:
     return text
 
 
+def deepseek_service_issue(exc: Exception):
+    """Translate provider failures without returning its body, key or account data."""
+    causes = set()
+    current = exc
+    messages = {
+        401: 'DeepSeek API kaliti rad etildi. Settings’da ishlaydigan kalitni saqlang.',
+        402: 'DeepSeek hisob balansi yetarli emas. Hisob balansini to‘ldiring.',
+        429: 'DeepSeek so‘rovlar chegarasiga yetdi. Birozdan keyin qayta urinib ko‘ring.',
+    }
+    while current is not None and id(current) not in causes:
+        causes.add(id(current))
+        status = getattr(current, 'status_code', None)
+        if status in messages:
+            return {'status_code': status, 'provider': 'deepseek', 'message': messages[status]}
+        current = current.__cause__ or current.__context__
+    return None
+
+
 class OpenAIClient:
     """Multi-provider Cloud LLM Client (DeepSeek/OpenAI chat + Google Gemini fallback)."""
 

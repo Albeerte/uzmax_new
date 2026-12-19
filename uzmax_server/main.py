@@ -80,7 +80,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from dotenv import load_dotenv
 
 from agent.local_config import offline_enabled, local_voice_enabled, model_root
-from agent.llm import OpenAIClient, safe_error
+from agent.llm import OpenAIClient, safe_error, deepseek_service_issue
 from agent.face_encoder import FaceEncoder
 from agent.face_store import FaceVectorStore
 from agent.hand_serial import HandLink
@@ -4393,6 +4393,24 @@ async def websocket_endpoint(websocket: WebSocket):
     yandex_recognizer = recognizer
     llm         = OpenAIClient()
 
+    def llm_configuration():
+        return tuple(os.getenv(key, '') for key in SETTINGS_KEYS
+                     if key.startswith(('DEEPSEEK_', 'OPENAI_', 'GEMINI_')))
+
+    llm_configuration_used = llm_configuration()
+
+    async def refresh_llm_configuration():
+        nonlocal llm, llm_configuration_used
+        latest = llm_configuration()
+        if LOCAL_VOICE_MODE or latest == llm_configuration_used:
+            return
+        previous = llm
+        llm = OpenAIClient()
+        llm_configuration_used = latest
+        close_previous = getattr(previous, 'aclose', None)
+        if close_previous:
+            await close_previous()
+
     loop = asyncio.get_running_loop()
 
     current_lang = "uz-UZ"
@@ -4506,6 +4524,7 @@ async def websocket_endpoint(websocket: WebSocket):
         nonlocal current_person, pending_registration
         if not pending_registration:
             return None, None
+        await refresh_llm_configuration()
         samples = usable_face_samples(list(pending_registration.get("samples") or []))
         if not samples and pending_registration.get("embedding"):
             samples = [{
@@ -4679,6 +4698,7 @@ async def websocket_endpoint(websocket: WebSocket):
 
     async def process_response(user_text: str, generation: int, *, reply_text: str | None = None):
         nonlocal is_responding, active_tts_session, active_response_task
+        await refresh_llm_configuration()
         is_responding = True
         response_cancelled.clear()
         messages[0] = {
@@ -4902,8 +4922,17 @@ async def websocket_endpoint(websocket: WebSocket):
             raise
         except Exception as e:
             logger.error("LLM streaming error: %s", safe_error(e))
-            error_text = ("Lokal AI hozir javob bera olmadi. Iltimos, yana urinib ko‘ring."
-                          if OFFLINE_MODE else local_medical_fallback(user_text, current_person, current_lang))
+            issue = deepseek_service_issue(e) if getattr(llm, 'provider', None)=='deepseek' else None
+            if issue:
+                await websocket.send_json({'type':'chat_error','response_id':generation,**issue})
+                error_text = {
+                    'uz-UZ': "Kechirasiz, erkin suhbat xizmati hozir mavjud emas. Shifokorlar, xonalar va yo'lni topishda yordam bera olaman.",
+                    'ru-RU': 'Сервис свободного общения сейчас недоступен. Я могу помочь найти врача, кабинет и маршрут.',
+                    'en-US': 'The conversation service is currently unavailable. I can help find doctors, rooms and directions.',
+                }.get(current_lang, 'Suhbat xizmati hozir mavjud emas.')
+            else:
+                error_text = ("Lokal AI hozir javob bera olmadi. Iltimos, yana urinib ko‘ring."
+                              if OFFLINE_MODE else local_medical_fallback(user_text, current_person, current_lang))
             if full_llm_resp:
                 error_text = "\n\n" + error_text
             full_llm_resp += error_text

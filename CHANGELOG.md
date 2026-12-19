@@ -1,5 +1,13 @@
 # RoboMed changes
 
+## v2026.12.19.5 — 2026-12-19
+
+- Refresh changed cloud LLM keys and models in an open chat on its next turn, preserving conversation history and releasing the old client.
+- Report DeepSeek 401 (key), 402 (balance) and 429 (rate limit) clearly without exposing provider response bodies. Fotima explains conversation unavailability while hospital directions remain available.
+- A replacement key was saved privately and accepted by the official model-list API. The account balance endpoint reported unavailable; real chat completions returned 402. Full conversation remains blocked by account funding.
+- Verified synthetic audio through RoboMed: UzVoice emitted seven partials and a final, the app reported DeepSeek 402, and Fotima returned 374,388 PCM bytes at 22,050 Hz. This verifies the failure path, not a successful DeepSeek conversation.
+- Passed 110 Python tests, 12 JavaScript tests and responsive layout checks. No keys or private probe outputs are included in Git.
+
 ## v2026.12.19.4 — 2026-12-19
 
 - Added UzVoiceLab Fotima nurse TTS with native 22,050 Hz PCM streaming, ordered replies, cancellation and visible provider errors.

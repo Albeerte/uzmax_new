@@ -69,3 +69,15 @@ TTS uchun javob matni ham tashqi UzVoice xizmatiga yuboriladi. HTTP orqali alohi
 ```
 
 To‘liq STT/TTS/LLM sinovi uchun `bash START_RPI5_CLOUD.sh --test-api` ishlaydi. DeepSeek kaliti noto‘g‘ri bo‘lsa LLM qismi alohida xato beradi; bu UzVoice kaliti xato ekanini bildirmaydi.
+
+## DeepSeek suhbatini tekshirish
+
+`DEEPSEEK_API_KEY` ni Settings’da maxfiy kiriting, modelni `deepseek-flash`, base URLni `https://api.deepseek.com` qilib saqlang. Ochiq chat keyingi javobda yangi kalit/modelni oladi va oldingi suhbat tarixini saqlaydi. `.env` faylini tashqaridan qo‘lda o‘zgartirsangiz serverni qayta boshlang.
+
+- **401:** kalit rad etildi. [DeepSeek API keys](https://platform.deepseek.com/api_keys) orqali ishlaydigan kalit oling.
+- **402:** kalit qabul qilindi, ammo hisob balansi yetarli emas. [DeepSeek hisobini to‘ldiring](https://platform.deepseek.com/top_up).
+- **429:** xizmatning so‘rov chegarasi; biroz kutib qayta urinib ko‘ring.
+
+Rasmiy kodlar: [DeepSeek Error Codes](https://api-docs.deepseek.com/quick_start/error_codes/). Operator chatda aniq sababni ko‘radi; Fotima bemorga erkin suhbat xizmati vaqtincha mavjud emasligini aytadi. Shifoxona yo‘riqchisi va xona yo‘llari ishlashda davom etadi.
+
+2026-12-19 tekshiruvida yangi kalit rasmiy `/models` so‘rovida qabul qilindi, `/user/balance` esa `is_available:false` qaytardi. Haqiqiy ovozli sinovda STT yetti partial va yakuniy matn berdi, DeepSeek 402 xatosi ko‘rsatildi, Fotima 22 050 Hz’da 374 388 bayt audio qaytardi. Bu to‘liq DeepSeek suhbatining muvaffaqiyatli sinovi emas: balans to‘ldirilgach `--test-api` va mikrofon/karnay sinovi qayta bajarilishi kerak.
