@@ -195,6 +195,35 @@ class PatientCheckInTests(unittest.TestCase):
         with TestClient(server.app, client=('127.0.0.1',12345)) as client:
             self.assertEqual(client.put('/api/settings/hospital',json={'is_demo':True}).status_code,400)
 
+    def test_uzvoice_audio_drives_live_partial_final_and_local_route(self):
+        import queue
+        class Recognizer:
+            last_error=None
+        class Session:
+            def __init__(self,rec,rate,loop,partials,lang):
+                self.partials=partials; self._chunks=queue.Queue()
+                self.rate=rate; self.lang=lang
+            def start(self): pass
+            def feed(self,pcm): self.partials.put_nowait('nevrologga')
+            def cancel(self): pass
+            async def finish(self): return 'nevrologga boradigan yolni ayting'
+        with patch.dict(os.environ,{'STT_PROVIDER':'uzvoice'}), \
+                patch.object(server,'UzVoiceRecognizer',Recognizer), \
+                patch.object(server,'UzVoiceSttSession',Session), \
+                self.client.websocket_connect('/ws/chat') as ws:
+            ws.send_json({'type':'set_settings','live_mode':True})
+            ws.send_json({'type':'start_speech'})
+            ready=ws.receive_json()
+            self.assertEqual(ready['type'],'stt_ready')
+            self.assertEqual(ready['provider'],'uzvoice')
+            ws.send_bytes(b'\1\0'*320)
+            self.assertEqual(ws.receive_json(),{'type':'stt_partial','text':'nevrologga'})
+            ws.send_json({'type':'end_speech'})
+            reply,events=self.read_response(ws)
+            self.assertEqual(next(event['text'] for event in events if event['type']=='stt_final'),
+                             'nevrologga boradigan yolni ayting')
+            self.assertIn('305-xona',reply)
+
     def test_registration_handoff_stale_frame_and_returning_face(self):
         image = np.random.default_rng(7).integers(0, 255, (160, 160, 3), dtype=np.uint8)
         snapshot = server.REGISTER_FACES_DIR / "pending_test.jpg"

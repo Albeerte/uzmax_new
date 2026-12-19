@@ -86,6 +86,7 @@ from agent.face_store import FaceVectorStore
 from agent.hand_serial import HandLink
 from agent.hospital_knowledge import HospitalKnowledge
 from agent.medicine_registry import MedicineRegistry
+from agent.uzvoice_stt import UzVoiceRecognizer, UzVoiceSttSession
 from public_access import is_local_operator
 from hospital_robot import get_patients as get_hospital_patients
 from hospital_robot import get_visits as get_hospital_visits
@@ -458,6 +459,12 @@ SETTINGS_KEYS = [
     "YANDEX_TTS_SPEED",
     "YANDEX_TTS_SAMPLE_RATE",
     "STT_PROVIDER",
+    "UZVOICE_API_BASE_URL",
+    "UZVOICE_REALTIME_URL",
+    "UZVOICE_WEBSOCKET_URL",
+    "UZVOICE_API_KEY",
+    "UZVOICE_API_KEY_ID",
+    "UZVOICE_STT_TIMEOUT",
     "ARDUINO_CLI_PATH",
     "ESP32_FQBN",
 ]
@@ -482,6 +489,10 @@ SETTINGS_DEFAULTS = {
     "YANDEX_TTS_SPEED": "1.1",
     "YANDEX_TTS_SAMPLE_RATE": "48000",
     "STT_PROVIDER": "yandex_stream",
+    "UZVOICE_API_BASE_URL": "https://xabarnavis.uz/uzvoicelab/api/v1",
+    "UZVOICE_REALTIME_URL": "https://xabarnavis.uz/uzvoicelab/api/v1/realtime",
+    "UZVOICE_WEBSOCKET_URL": "wss://xabarnavis.uz/uzvoicelab/api/v1/realtime",
+    "UZVOICE_STT_TIMEOUT": "12",
 }
 
 
@@ -1457,6 +1468,14 @@ async def save_settings(payload: dict):
     if tts_sample_rate not in (16000, 24000, 48000):
         return JSONResponse({"ok": False, "message": "YANDEX_TTS_SAMPLE_RATE must be 16000, 24000, or 48000"}, status_code=400)
 
+    if values.get('STT_PROVIDER','').lower()=='uzvoice':
+        try:
+            UzVoiceRecognizer(api_key=values.get('UZVOICE_API_KEY',''),
+                realtime_url=values.get('UZVOICE_REALTIME_URL') or None,
+                websocket_url=values.get('UZVOICE_WEBSOCKET_URL') or None,
+                timeout=values.get('UZVOICE_STT_TIMEOUT') or 12)
+        except (ValueError,TypeError):
+            return JSONResponse({'ok':False,'message':'UzVoice HTTPS/WSS manzili yoki timeout noto‘g‘ri. Kalitni URLga qo‘shmang.'},status_code=400)
     write_env_values(values)
 
     for key, value in values.items():
@@ -4361,6 +4380,7 @@ async def websocket_endpoint(websocket: WebSocket):
     else:
         recognizer = YandexSpeechRecognizer(folder_id=FOLDER_ID, iam_token=API_KEY)
         synthesizer = YandexStreamingSynthesizer(folder_id=FOLDER_ID, iam_token=API_KEY, role=YANDEX_TTS_ROLE_UZ)
+    yandex_recognizer = recognizer
     llm         = OpenAIClient()
 
     loop = asyncio.get_running_loop()
@@ -4389,7 +4409,7 @@ async def websocket_endpoint(websocket: WebSocket):
     registered_sample_paths = set()
 
     def start_stt():
-        nonlocal stt_session, partial_stt_task
+        nonlocal stt_session, partial_stt_task, recognizer
         if stt_session:
             try:
                 if hasattr(stt_session, "cancel"):
@@ -4404,8 +4424,17 @@ async def websocket_endpoint(websocket: WebSocket):
 
         stt_partial_queue = asyncio.Queue()
         provider = os.getenv("STT_PROVIDER", "yandex_stream").lower()
+        if not LOCAL_VOICE_MODE:
+            recognizer=yandex_recognizer
         if LOCAL_VOICE_MODE:
             stt_session = create_stt_session(recognizer, 16000, loop, stt_partial_queue, current_lang)
+        elif provider=='uzvoice' and current_lang=='uz-UZ':
+            recognizer=UzVoiceRecognizer()
+            stt_session=UzVoiceSttSession(recognizer,16000,loop,stt_partial_queue,current_lang)
+        elif provider=='uzvoice':
+            # UzVoice is Uzbek-only. Keep the language selector's existing RU/EN service explicit.
+            recognizer=yandex_recognizer
+            stt_session=SttStreamingSession(recognizer,16000,loop,stt_partial_queue,current_lang)
         elif provider in ("yandex_stream", "stream", "streaming", "partial"):
             stt_session = SttStreamingSession(recognizer, 16000, loop, stt_partial_queue, current_lang)
         # Non-streaming modes buffer 16 kHz mono PCM and recognise once on end_speech.
@@ -4949,7 +4978,10 @@ async def websocket_endpoint(websocket: WebSocket):
                         force_cancel_response()
                         await websocket.send_json({"type": "interrupt"})
                     start_stt()
-                    await websocket.send_json({"type": "stt_ready"})
+                    selected=os.getenv('STT_PROVIDER','yandex_stream')
+                    await websocket.send_json({"type": "stt_ready",'provider':
+                        ('local' if LOCAL_VOICE_MODE else 'yandex_stream' if selected=='uzvoice' and current_lang!='uz-UZ' else selected),
+                        'lang':current_lang})
 
                 elif msg_type == "interrupt":
                     if is_responding:
@@ -5115,7 +5147,7 @@ async def websocket_endpoint(websocket: WebSocket):
                             await websocket.send_json({
                                 "type": "chat_error",
                                 "message": (
-                                    str(stt_error) if LOCAL_VOICE_MODE else "Yandex SpeechKit STT ishlamadi. Settings bo'limida "
+                                    str(stt_error) if LOCAL_VOICE_MODE or isinstance(recognizer,UzVoiceRecognizer) else "Yandex SpeechKit STT ishlamadi. Settings bo'limida "
                                     "Yandex service account API key, STT ruxsati va balansini tekshiring. "
                                     f"Xato: {safe_error(RuntimeError(stt_error))[:220]}"
                                 ),

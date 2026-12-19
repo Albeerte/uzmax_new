@@ -6,6 +6,8 @@
 
 **[Barcha RoboMed API’lari — 50 HTTP endpoint, 2 WebSocket va tashqi xizmatlar](docs/ROBOMED_API_UZ.md)** · [Swagger (lokal)](http://127.0.0.1:1324/docs) · [OpenAPI JSON](docs/api/robomed-openapi.json)
 
+[UzVoiceLab STT sozlash](docs/UZVOICE_STT_UZ.md) · [Qo‘l qaltirashini tekshirish](docs/HAND_TREMOR_UZ.md) · [Versiyalar](CHANGELOG.md)
+
 ```bash
 cd ~/robomed
 git pull --ff-only

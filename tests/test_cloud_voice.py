@@ -46,6 +46,16 @@ class CloudLaunchTests(unittest.TestCase):
         self.assertEqual(module.missing_keys({"DEEPSEEK_API_KEY": "YOUR_KEY", "YANDEX_API_KEY": ""}),
                          ["YANDEX_API_KEY", "DEEPSEEK_API_KEY"])
 
+    def test_cloud_launch_preserves_explicit_uzvoice_stt(self):
+        module=self.launcher()
+        with tempfile.TemporaryDirectory() as folder:
+            root=Path(folder); path=root/'uzmax_server/.env'; path.parent.mkdir()
+            path.write_text('STT_PROVIDER=uzvoice\nUZVOICE_API_KEY=test-uzvoice\n')
+            env=module.build_environment(root)
+            self.assertEqual(env['STT_PROVIDER'],'uzvoice')
+            self.assertEqual(env['UZVOICE_API_KEY'],'test-uzvoice')
+        self.assertEqual(module.missing_keys({'YANDEX_API_KEY':'test-yandex','DEEPSEEK_API_KEY':'test-deepseek','STT_PROVIDER':'uzvoice'}),['UZVOICE_API_KEY'])
+
     def test_private_configuration_preserves_other_settings(self):
         spec = importlib.util.spec_from_file_location("cloud_configure", ROOT / "deploy/cloud/configure.py")
         module = importlib.util.module_from_spec(spec)

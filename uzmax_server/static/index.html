@@ -866,7 +866,7 @@
     <!-- RIGHT: Partial outputs -->
     <div class="col" data-medical-pane="vitals">
       <div class="card transcript-card">
-        <div class="card-head"><span class="card-title">📝 STT Partial</span><span class="badge b-muted" id="stt-status">Tayyor</span></div>
+        <div class="card-head"><span class="card-title">📝 STT Partial <small id="stt-source" style="font-weight:400"></small></span><span class="badge b-muted" id="stt-status">Tayyor</span></div>
         <div id="stt-partial" style="padding:12px 14px;min-height:56px;font-size:.86rem;color:var(--muted);font-style:italic;">—</div>
       </div>
       <div class="card patient-vitals-card">
@@ -2080,6 +2080,12 @@ const SETTINGS_KEYS = [
   'YANDEX_TTS_SPEED',
   'YANDEX_TTS_SAMPLE_RATE',
   'STT_PROVIDER',
+  'UZVOICE_API_BASE_URL',
+  'UZVOICE_REALTIME_URL',
+  'UZVOICE_WEBSOCKET_URL',
+  'UZVOICE_API_KEY',
+  'UZVOICE_API_KEY_ID',
+  'UZVOICE_STT_TIMEOUT',
   'ARDUINO_CLI_PATH',
   'ESP32_FQBN',
 ];
@@ -2150,6 +2156,12 @@ function buildSettingsUI(){
             ${fieldHtml('YANDEX_TTS_SPEED','Yandex TTS speed','1.1')}
             ${fieldHtml('YANDEX_TTS_SAMPLE_RATE','Yandex TTS sample rate','48000')}
             ${fieldHtml('STT_PROVIDER','Speech-to-text provider','yandex_stream')}
+            ${fieldHtml('UZVOICE_API_KEY','UzVoice realtime API key','uzvc_...', 'password')}
+            ${fieldHtml('UZVOICE_API_BASE_URL','UzVoice API base URL','https://xabarnavis.uz/uzvoicelab/api/v1')}
+            ${fieldHtml('UZVOICE_REALTIME_URL','UzVoice realtime HTTP URL','https://xabarnavis.uz/uzvoicelab/api/v1/realtime')}
+            ${fieldHtml('UZVOICE_WEBSOCKET_URL','UzVoice realtime WebSocket URL','wss://xabarnavis.uz/uzvoicelab/api/v1/realtime')}
+            ${fieldHtml('UZVOICE_API_KEY_ID','UzVoice key ID (metadata)','')}
+            ${fieldHtml('UZVOICE_STT_TIMEOUT','UzVoice final timeout (seconds)','12')}
             ${fieldHtml('ARDUINO_CLI_PATH','Arduino CLI path','C:\\\\Program Files\\\\Arduino IDE\\\\resources\\\\app\\\\lib\\\\backend\\\\resources\\\\arduino-cli.exe')}
             ${fieldHtml('ESP32_FQBN','ESP32 board FQBN','esp32:esp32:esp32')}
           </div>
@@ -2429,6 +2441,7 @@ function wsInit() {
         setSttPreview(m.text, 'partial');
         break;
       case 'stt_ready':
+        if (document.getElementById('stt-source')) document.getElementById('stt-source').textContent = m.provider === 'uzvoice' ? '· UzVoice' : m.provider ? '· ' + m.provider : '';
         sttReady = true;
         setSttPreview('Tinglanyapti...', 'listening');
         micState('listening');

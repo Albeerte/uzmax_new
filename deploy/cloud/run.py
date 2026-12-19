@@ -17,8 +17,10 @@ def build_environment(root=ROOT, port=1324):
     env = dict(os.environ)
     env.update({key: value for key, value in dotenv_values(root / "uzmax_server/.env", encoding="utf-8-sig").items()
                 if value is not None})
+    requested_stt=env.get('STT_PROVIDER','').lower()
     env.update(UZMAX_OFFLINE="0", UZMAX_VOICE_BACKEND="cloud", UZMAX_CLOUD_PROVIDER="yandex-deepseek",
-               STT_PROVIDER="yandex_stream", ROBOT_BRAIN_URL="", UZMAX_HOST="127.0.0.1", UZMAX_PORT=str(port))
+               STT_PROVIDER='uzvoice' if requested_stt=='uzvoice' else 'yandex_stream',
+               ROBOT_BRAIN_URL="", UZMAX_HOST="127.0.0.1", UZMAX_PORT=str(port))
     defaults = {"DEEPSEEK_MODEL": "deepseek-flash", "DEEPSEEK_BASE_URL": "https://api.deepseek.com",
                 "DEEPSEEK_TIMEOUT": "30", "DEEPSEEK_MAX_TOKENS": "512", "YANDEX_TTS_VOICE": "yulduz",
                 "YANDEX_TTS_VOICE_UZ": "yulduz", "YANDEX_TTS_VOICE_RU": "yulduz_ru",
@@ -34,7 +36,9 @@ def build_environment(root=ROOT, port=1324):
 
 
 def missing_keys(env):
-    return [key for key in ("YANDEX_API_KEY", "DEEPSEEK_API_KEY")
+    required=['YANDEX_API_KEY','DEEPSEEK_API_KEY']
+    if env.get('STT_PROVIDER')=='uzvoice': required.append('UZVOICE_API_KEY')
+    return [key for key in required
             if not env.get(key, "").strip() or "YOUR" in env[key].upper() or "_HERE" in env[key].upper()]
 
 
@@ -76,8 +80,15 @@ async def test_apis():
             output.setsampwidth(2)
             output.setframerate(16000)
             output.writeframes(pcm)
-        recognizer = YandexSpeechRecognizer(os.getenv("YANDEX_CATALOG_ID"), os.environ["YANDEX_API_KEY"])
-        transcript = await asyncio.to_thread(recognizer.recognize_short, pcm, 16000, "uz-UZ")
+        if os.getenv('STT_PROVIDER')=='uzvoice':
+            from agent.uzvoice_stt import UzVoiceRecognizer, UzVoiceSttSession
+            recognizer=UzVoiceRecognizer()
+            session=UzVoiceSttSession(recognizer,16000,asyncio.get_running_loop(),asyncio.Queue(),'uz-UZ')
+            session.start(); session.feed(pcm)
+            transcript=await session.finish()
+        else:
+            recognizer = YandexSpeechRecognizer(os.getenv("YANDEX_CATALOG_ID"), os.environ["YANDEX_API_KEY"])
+            transcript = await asyncio.to_thread(recognizer.recognize_short, pcm, 16000, "uz-UZ")
         report["stt"] = {"ok": bool(transcript), "text": transcript}
         if recognizer.last_error:
             report["stt"]["error"] = safe_error(RuntimeError(recognizer.last_error))
@@ -122,7 +133,7 @@ def main():
         print(json.dumps(report, ensure_ascii=False, indent=2))
         raise SystemExit(0 if report["ok"] else 1)
     if args.check:
-        print("Ready: Yandex STT/TTS + " + env["DEEPSEEK_MODEL"] + "; settings and imports checked (API access not tested).")
+        print("Ready: STT=" + env['STT_PROVIDER'] + ", Yandex TTS + " + env["DEEPSEEK_MODEL"] + "; settings and imports checked (API access not tested).")
         return
     print(f"RoboMed API voice: http://127.0.0.1:{args.port}/", flush=True)
     os.execve(sys.executable, [sys.executable, str(ROOT / "uzmax_server/main.py")], env)

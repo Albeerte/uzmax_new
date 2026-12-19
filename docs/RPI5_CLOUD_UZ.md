@@ -20,6 +20,8 @@ Yangi qurilmada avval `git clone https://github.com/Albeerte/uzmax_new.git ~/rob
 
 ## Kalitlarni kiritish
 
+O‘zbekcha STT uchun Yandex o‘rniga UzVoiceLab’ni tanlash mumkin: [UzVoiceLab ulanishi](UZVOICE_STT_UZ.md). Bu holatda Yandex javob ovozi uchun ishlaydi; `STT_PROVIDER=uzvoice` tanlovi launcher tomonidan saqlanadi.
+
 Yandex Cloud’da SpeechKit uchun service account yarating. Unga tegishli katalogda `ai.speechkit-stt.user` va `ai.speechkit-tts.user` rollari kerak. Service account API kalitini yarating va SpeechKit uchun kerakli scope/ruxsatlarni belgilang. API kaliti shu account katalogini o‘zi tanlaydi; STT so‘roviga `folderId` yuborilmaydi. [Yandex STT so‘rovi](https://yandex.cloud/en/docs/speechkit/stt/api/request-api), [autentifikatsiya](https://yandex.cloud/en/docs/speechkit/concepts/auth).
 
 [DeepSeek kalitlar sahifasidan](https://platform.deepseek.com/api_keys) ishlaydigan kalit oling. Standart model `deepseek-flash`, manzil `https://api.deepseek.com`. [Rasmiy API yo‘riqnomasi](https://api-docs.deepseek.com/).

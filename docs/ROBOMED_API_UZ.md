@@ -201,6 +201,7 @@ Ulanganida `ok`, `frame` (768 son), `rows`, `cols`, `min`, `max`, `avg`, `center
 | Xizmat | Manzil / usul | RoboMed sozlamasi | Rasmiy yo‘riqnoma |
 |---|---|---|---|
 | Yandex jonli STT v3 | `stt.api.cloud.yandex.net:443`; gRPC `speechkit.stt.v3.Recognizer/RecognizeStreaming` | `YANDEX_API_KEY`, `STT_PROVIDER=yandex_stream` | [STT va oqim](https://aistudio.yandex.ru/en/docs/speechkit/stt/streaming) |
+| UzVoiceLab jonli STT | `wss://xabarnavis.uz/uzvoicelab/api/v1/realtime`; final HTTP `POST /realtime/stt` | `UZVOICE_API_KEY`, `STT_PROVIDER=uzvoice`; 16 kHz PCM16, Uzbek | [RoboMed ulanish yo‘riqnomasi](UZVOICE_STT_UZ.md) |
 | Yandex STT zaxira REST | `POST https://stt.api.cloud.yandex.net/speech/v1/stt:recognize` | Xuddi shu kalit; LPCM audio | [STT](https://aistudio.yandex.ru/en/docs/speechkit/stt/) |
 | Yandex TTS v3 | `tts.api.cloud.yandex.net:443`; gRPC `speechkit.tts.v3.Synthesizer/StreamSynthesis` | `YANDEX_API_KEY`, `YANDEX_TTS_VOICE_UZ`, `YANDEX_TTS_SPEED` | [TTS](https://aistudio.yandex.ru/en/docs/speechkit/tts/) |
 | DeepSeek suhbat | `POST https://api.deepseek.com/chat/completions` | `DEEPSEEK_API_KEY`, `DEEPSEEK_BASE_URL`, `DEEPSEEK_MODEL=deepseek-flash` | [Chat Completions](https://api-docs.deepseek.com/api/create-chat-completion/) |
