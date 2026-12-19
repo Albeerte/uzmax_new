@@ -17,6 +17,15 @@ def has(text, words):
     return any(clean(word) in text for word in words)
 
 
+def matches_term(text, term):
+    """Match a word/phrase with Uzbek endings, not an unrelated substring.
+
+    In particular, 'bola' must not turn 'bo‘ladi' into a pediatric destination.
+    """
+    return bool(re.search(r'(?<!\w)'+re.escape(clean(term))+
+                          r'(?:lar)?(?:im|ing|ingiz|i|m)?(?:ga|ni|ning|da|dan|mi)?(?!\w)', text))
+
+
 class HospitalKnowledge:
     def __init__(self, config_path=None):
         self.path = Path(config_path or CONFIG_DIR/'hospital.json')
@@ -116,7 +125,7 @@ class HospitalKnowledge:
     def doctor(self, doctor_id):
         return next((doctor for doctor in self.config['doctors'] if doctor['id']==doctor_id),self.config['doctors'][0])
 
-    def choose_doctor(self, text, context):
+    def choose_doctor(self, text, context, fallback=True):
         q = clean(text)
         for room in self.config['rooms']:
             if re.search(r'(?<!\d)'+re.escape(str(room['id']))+r'(?!\d)',q):
@@ -125,18 +134,73 @@ class HospitalKnowledge:
             return self.doctor(1)
         scored=[]
         for doctor in self.config['doctors']:
-            score = 6 if clean(doctor['specialty']) in q else 0
+            score = 6 if matches_term(q,doctor['specialty']) else 0
             if clean(doctor['name']) in q:
                 score += 8
-            elif any(len(part)>4 and part in q for part in clean(doctor['name']).split()):
+            elif any(len(part)>4 and matches_term(q,part) for part in clean(doctor['name']).split()):
                 score += 7
             for keyword in doctor.get('keywords',[]):
                 word=clean(keyword)
-                if word not in {'qabul','shifokor','doktor','vrach','navbat','test','qon'} and word in q:
+                if word not in {'qabul','shifokor','doktor','vrach','navbat','test','qon'} and matches_term(q,word):
                     score += 1
             scored.append((score,doctor))
         score, doctor=max(scored,key=lambda item:item[0])
-        return doctor if score else self.doctor(context.get('doctor_id',1))
+        return doctor if score else (self.doctor(context.get('doctor_id',1)) if fallback else None)
+
+    def describe_route(self, path, edges, room, lang):
+        """Turn-by-turn words from the same path that is drawn in the chat map."""
+        sections=[]
+        for start, end, edge in zip(path,path[1:],edges):
+            if start['floor'] != end['floor']:
+                kind=edge['kind']
+                direction=None
+            else:
+                kind='walk'
+                dx,dy=end['x']-start['x'],end['y']-start['y']
+                if not dx and not dy:
+                    continue
+                direction=((dx>0)-(dx<0),(dy>0)-(dy<0))
+            if sections and sections[-1][0]==kind and sections[-1][1]==direction:
+                sections[-1]=(kind,direction,end)
+            else:
+                sections.append((kind,direction,end))
+        label=self.config['robot_location']['label']
+        steps=[{'uz-UZ':f'Boshlanish joyi: {label}.', 'en-US':f'Start at: {label}.',
+                'ru-RU':f'Начало маршрута: {label}.'}[lang]]
+        heading=None
+        for kind,direction,end in sections:
+            if kind!='walk':
+                if lang=='uz-UZ':
+                    steps.append(f'{"Lift orqali" if kind=="lift" else "Zina orqali"} {end["floor"]}-qavatga o‘ting.')
+                elif lang=='en-US':
+                    steps.append(f'Take the {"lift" if kind=="lift" else "stairs"} to floor {end["floor"]}.')
+                else:
+                    steps.append(f'Перейдите на {end["floor"]}-й этаж: {"на лифте" if kind=="lift" else "по лестнице"}.')
+                heading=None
+                continue
+            turn='straight'
+            if heading:
+                cross=heading[0]*direction[1]-heading[1]*direction[0]
+                dot=heading[0]*direction[0]+heading[1]*direction[1]
+                turn='right' if cross>0 else 'left' if cross<0 else 'back' if dot<0 else 'straight'
+            target=end.get('kind')
+            if lang=='uz-UZ':
+                movement={'straight':'Yo‘lak bo‘ylab to‘g‘ri','left':'Chapga burilib,','right':'O‘ngga burilib,','back':'Ortga burilib,'}[turn]
+                goal=(f'{room["id"]}-xona eshigigacha' if end['id']==room['node'] else
+                      'lift eshigigacha' if target=='lift' else 'zina oldigacha' if target=='stairs' else 'keyingi yo‘lak burilishigacha')
+                steps.append(f'{movement} {goal} yuring.')
+            elif lang=='en-US':
+                movement={'straight':'Continue straight','left':'Turn left and continue','right':'Turn right and continue','back':'Turn around and continue'}[turn]
+                goal=(f'the door of room {room["id"]}' if end['id']==room['node'] else
+                      'the lift entrance' if target=='lift' else 'the stairs' if target=='stairs' else 'the next corridor turn')
+                steps.append(f'{movement} to {goal}.')
+            else:
+                movement={'straight':'Идите прямо','left':'Поверните налево и идите','right':'Поверните направо и идите','back':'Развернитесь и идите'}[turn]
+                goal=(f'двери кабинета {room["id"]}' if end['id']==room['node'] else
+                      'входа в лифт' if target=='lift' else 'лестницы' if target=='stairs' else 'следующего поворота коридора')
+                steps.append(f'{movement} до {goal}.')
+            heading=direction
+        return steps
 
     def route(self, doctor_id, accessible=True, lang='uz-UZ'):
         doctor=self.doctor(doctor_id)
@@ -164,19 +228,8 @@ class HospitalKnowledge:
             path.append(parent); edges.append(edge)
         path.reverse(); edges.reverse()
         floor=room['floor']
-        side='chap' if room['x']<450 else 'o‘ng'
-        if lang=='en-US':
-            steps=['From the main entrance, follow the central corridor.']
-            if floor!=nodes[start]['floor']: steps.append(f'Take the lift to floor {floor}.')
-            steps.append(f'Follow the highlighted route to room {room["id"]}.')
-        elif lang=='ru-RU':
-            steps=['От главного входа пройдите в центральный коридор.']
-            if floor!=nodes[start]['floor']: steps.append(f'Поднимитесь на лифте на этаж {floor}.')
-            steps.append(f'Следуйте выделенному маршруту в кабинет {room["id"]}.')
-        else:
-            steps=['Asosiy kirishdan markaziy yo‘lakka o‘ting.']
-            if floor!=nodes[start]['floor']: steps.append(f'Lift orqali {floor}-qavatga ko‘tariling.')
-            steps.append(f'Xaritada ajratilgan {side} yo‘nalish bo‘ylab {room["id"]}-xonaga boring.')
+        lang=lang if lang in ('uz-UZ','en-US','ru-RU') else 'uz-UZ'
+        steps=self.describe_route([nodes[key] for key in path],edges,room,lang)
         return dict(is_demo=self.config['is_demo'],origin=nodes[start],target=dict(room=str(room['id']),floor=floor,doctor_id=doctor['id']),
                     path=[nodes[key] for key in path],edges=edges,floors=list(dict.fromkeys(nodes[key]['floor'] for key in path)),instructions=steps,accessible=accessible)
 
@@ -241,10 +294,27 @@ class HospitalKnowledge:
             elif lang=='ru-RU': reply=f'{doctor["name"]}: '+(f'телефон {contact}.' if contact else 'Проверенный телефон не указан. Уточните в регистратуре.')
             else: reply=f'{doctor["name"]} uchun '+(f'telefon: {contact}.' if contact else 'telefon raqami kiritilmagan. Uni registratura xodimidan aniqlashtiring.')
             return result('contact',prefix+reply,doctor=doctor,route=self.route(doctor['id'],lang=lang))
-        if has(q,('xarita','qaysi xona','qaysi xonada','qayerda','qanday bor','qanday yet','qavat','yol korsat','map','directions','which room','how do i get','где кабинет','как пройти','карта')):
+        route_requested=has(q,('xarita','qaysi xona','qaysi xonada','qayerda','qanday bor','qanday yet','qavat',
+                  'yol korsat','yolni','yolini','yonaltir','qayerdan yur','qanday yur','chapgami','ongami',
+                  'qanaqa bor','qaysi tomon','qaysi yonalish',
+                  'map','directions','which room','how do i get','где кабинет','как пройти','карта')) or bool(
+                      re.search(r'(?<!\w)yol(?:i|ga|ni|ini|im|imiz)?(?!\w)',q))
+        if route_requested or (context.get('awaiting_route') and self.choose_doctor(q,{},fallback=False)):
+            requested_room=re.search(r'(?<!\d)(\d{2,4})\s*[- ]?\s*xona',q)
+            if requested_room and not any(str(room['id'])==requested_room[1] for room in self.config['rooms']):
+                context['awaiting_route']=True
+                return result('clarify',f"{requested_room[1]}-xona xarita bazasida topilmadi. Shifokor nomini yoki boshqa xona raqamini ayting.")
+            if not context.get('doctor_id') and not self.choose_doctor(q,{},fallback=False):
+                context['awaiting_route']=True
+                return result('clarify',{'uz-UZ':'Qaysi shifokor yoki xonaga boradigan yo‘lni ko‘rsatay?',
+                                        'en-US':'Which doctor or room would you like directions to?',
+                                        'ru-RU':'К какому врачу или в какой кабинет показать маршрут?'}[lang])
             context['doctor_id']=doctor['id']
+            context['awaiting_route']=False
+            context['offered_queue']=False
             route=self.route(doctor['id'],lang=lang)
-            return result('route',prefix+doctor['name']+f' — {doctor["floor"]}-qavat, {doctor["room"]}. '+' '.join(route['instructions']),doctor=doctor,route=route)
+            instructions='\n'.join(f'{index}. {step}' for index,step in enumerate(route['instructions'],1))
+            return result('route',prefix+doctor['name']+f' — {doctor["floor"]}-qavat, {doctor["room"]}.\n'+instructions,doctor=doctor,route=route)
         queue_question=has(q,('navbat','qabulga','queue','очеред')) and has(q,('qancha','nechanchi','kut','nomer','raqam','how long','position','сколько'))
         if queue_question:
             return result('queue_status','Faol navbatingiz va taxminiy kutish vaqtini tekshiraman.',doctor=doctor)
@@ -255,7 +325,7 @@ class HospitalKnowledge:
             context['doctor_id']=doctor['id']
             return result('booking_request','',doctor=doctor,route=self.route(doctor['id'],lang=lang),action='book')
         doctor_question=has(q,('doktor','shifokor','terapevt','qabul','doctor','physician','врач'))
-        known_symptom=first_aid is not None or any(has(q,doctor.get('keywords',[])) for doctor in self.config['doctors'] if doctor['id']!=1)
+        known_symptom=first_aid is not None or any(matches_term(q,keyword) for doctor in self.config['doctors'] if doctor['id']!=1 for keyword in doctor.get('keywords',[]))
         if doctor_question or known_symptom:
             context['doctor_id']=doctor['id']
             context['offered_queue']=not (first_aid and first_aid['id']=='headache')

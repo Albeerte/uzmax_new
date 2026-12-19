@@ -7,6 +7,7 @@ Ilovada **Shifoxona & Xarita** sahifasini oching. Dastlabki baza — 14 bo‘lim
 - «Boshim og‘riyapti, qaysi shifokorga boray?» — dastlabki ko‘rik va tegishli xona haqida javob, avtomatik navbat o‘zgarmaydi.
 - «Qabul shifokorining telefoni?» — bazadagi telefon; bo‘sh bo‘lsa kiritilmaganligini aytadi.
 - «U qaysi xonada, qanday boraman?» — avvalgi shifokorni eslab, kirishdan yo‘l va xaritani ko‘rsatadi.
+- «Yo‘lni ayt», «Nevrologga boradigan yo‘lni ko‘rsat» — yo‘lning barcha qadamlari chat javobida raqamlangan holda chiqadi va ovozda o‘qiladi. Xaritani alohida ochish shart emas. Burilishlar xaritadagi yo‘ldan hisoblanadi. Manzil aytilmasa qaysi shifokor/xona kerakligini so‘raydi.
 - «Navbatim nechanchi, qancha kutaman?» — mavjud navbatni o‘qiydi, yangi navbat yaratmaydi.
 - «Terapevtga navbatga yozing» — ro‘yxatdan o‘tgan bemorni yozadi. Avvalgi avtomatik qabul navbati tegishli shifokorga ko‘chiriladi; takroriy yozuv yaratilmaydi.
 - «Yangi bemor» — alohida ro‘yxatga olishni boshlaydi va oldingi bemor kontekstini tozalaydi.

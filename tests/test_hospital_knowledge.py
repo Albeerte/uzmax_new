@@ -44,6 +44,47 @@ class HospitalKnowledgeTests(unittest.TestCase):
         self.assertNotEqual(result.get('action'),'book')
         self.assertNotRegex(result['reply'],r'\+998\s*\d')
 
+    def test_chat_direction_requests_include_spoken_steps_without_opening_map(self):
+        phrases=('menga yo‘lni ayt','yo‘lni ber','nevrologga boradigan yo‘lni ayting',
+                 'u yerga qanday borsam bo‘ladi','chapgami o‘ngami','meni u xonaga yo‘naltir',
+                 'nevrologga yo‘l','qaysi tomonga boray')
+        for phrase in phrases:
+            with self.subTest(phrase=phrase):
+                answer=self.kb.respond(phrase,{'doctor_id':7})
+                self.assertIsNotNone(answer)
+                self.assertEqual(answer['intent'],'route')
+                self.assertIn('305-xona',answer['reply'])
+                self.assertIn('3-qavat',answer['reply'])
+                self.assertIn('Lift',answer['reply'])
+                self.assertIn('buril',answer['reply'])
+                self.assertNotIn('Xaritada ajratilgan',answer['reply'])
+                for step in answer['route']['instructions']:
+                    self.assertIn(step,answer['reply'])
+                self.assertNotEqual(answer.get('action'),'book')
+
+    def test_unspecified_or_unknown_destination_asks_instead_of_inventing_route(self):
+        context={}
+        answer=self.kb.respond('menga yolni korsat',context)
+        self.assertEqual(answer['intent'],'clarify')
+        self.assertNotIn('route',answer)
+        self.assertIn('Qaysi',answer['reply'])
+        answer=self.kb.respond('nevrolog',context)
+        self.assertEqual(answer['intent'],'route')
+        self.assertIn('305-xona',answer['reply'])
+        answer=self.kb.respond('999-xonaga yolni ayt',{'doctor_id':7})
+        self.assertEqual(answer['intent'],'clarify')
+        self.assertNotIn('route',answer)
+
+    def test_turns_match_room_entrances_and_lift_goes_directly_to_target_floor(self):
+        reception=self.kb.route(1)['instructions']
+        therapist=self.kb.route(5)['instructions']
+        self.assertTrue(reception[-1].startswith('O‘ngga burilib'))
+        self.assertTrue(therapist[-1].startswith('Chapga burilib'))
+        upper=self.kb.route(7)['instructions']
+        lift_steps=[step for step in upper if step.startswith('Lift orqali')]
+        self.assertEqual(len(lift_steps),1)
+        self.assertIn('3-qavat',lift_steps[0])
+
     def test_all_doctors_have_accessible_demo_routes_from_floor_one_entrance(self):
         self.assertTrue(self.kb.config['is_demo'])
         self.assertEqual(self.kb.config['robot_location']['floor'],1)

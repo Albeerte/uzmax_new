@@ -60,6 +60,7 @@
 .hospital-editor-table .inp { width:100%; min-width:120px; }
 #hospital-json { font-family:Consolas,monospace; width:100%; min-height:280px; resize:vertical; margin:10px 0; }
 .hospital-guidance { margin:6px 0 12px; padding:10px 12px; border:1px solid #bae6fd; border-radius:10px; background:#f0f9ff; font-size:12px; flex:0 0 auto; }
+#chat-box .msg-ai { white-space:pre-line; }
 .hospital-guidance p { margin-bottom:7px; color:var(--text2); }
 .hospital-guidance .btn { font-size:11px; padding:6px 9px; }
 .hospital-guidance svg { display:block; width:100%; height:135px; margin:5px 0; }

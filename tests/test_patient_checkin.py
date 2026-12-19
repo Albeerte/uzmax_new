@@ -165,6 +165,24 @@ class PatientCheckInTests(unittest.TestCase):
             self.assertIn('203-xona',reply)
         self.assertEqual(server.load_doctor_queue(),[])
 
+    def test_chat_speaks_directions_and_keeps_destination_for_how_do_i_get_there(self):
+        with patch.object(SilentTTS,'feed') as feed, self.client.websocket_connect('/ws/chat') as ws:
+            ws.send_json({'type':'set_settings','live_mode':True})
+            for text in ('nevrologga boradigan yolni ayting','u yerga qanday borsam bo‘ladi'):
+                ws.send_json({'type':'text_message','text':text})
+                reply,events=self.read_response(ws)
+                self.assertIn('305-xona',reply)
+                self.assertIn('3-qavat',reply)
+                self.assertIn('Lift orqali',reply)
+                self.assertIn('burilib',reply)
+                guidance=next(event['guidance'] for event in events if event['type']=='hospital_guidance')
+                self.assertEqual(guidance['route']['target']['doctor_id'],7)
+                spoken=' '.join(call.args[0] for call in feed.call_args_list)
+                for step in guidance['route']['instructions']:
+                    self.assertIn(step,reply)
+                self.assertIn(server.tts_readable_text(reply,'uz-UZ'),spoken)
+        self.assertEqual(server.load_doctor_queue(),[])
+
     def test_hospital_api_and_local_configuration_validation(self):
         config=self.client.get('/api/hospital').json()['hospital']
         self.assertTrue(config['is_demo'])
