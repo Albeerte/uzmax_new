@@ -4,6 +4,8 @@
 
 **[API rejimini o‘rnatish va kalitlarni sozlash](docs/RPI5_CLOUD_UZ.md)**
 
+**[RPi 5: UzVoiceLab + OpenRouter + Fotima — barcha buyruqlar](docs/RPI5_UZVOICE_OPENROUTER_INSTALL_UZ.md)**
+
 **[Barcha RoboMed API’lari — 50 HTTP endpoint, 2 WebSocket va tashqi xizmatlar](docs/ROBOMED_API_UZ.md)** · [Swagger (lokal)](http://127.0.0.1:1324/docs) · [OpenAPI JSON](docs/api/robomed-openapi.json)
 
 [UzVoiceLab STT + Fotima hamshira TTS sozlash](docs/UZVOICE_STT_UZ.md) · [Qo‘l qaltirashini tekshirish](docs/HAND_TREMOR_UZ.md) · [Versiyalar](CHANGELOG.md)

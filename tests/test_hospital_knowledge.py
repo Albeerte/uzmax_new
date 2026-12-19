@@ -44,6 +44,46 @@ class HospitalKnowledgeTests(unittest.TestCase):
         self.assertNotEqual(result.get('action'),'book')
         self.assertNotRegex(result['reply'],r'\+998\s*\d')
 
+    def test_headache_duration_answer_advances_instead_of_repeating_onset_question(self):
+        first=self.kb.respond("Salam, boshim og'riyapti, naqil-ey.",self.context)
+        self.assertIn('qachondan',first['reply'].lower())
+        second=self.kb.respond("14 kundan beri boshim og'riyapti. Sababini esa bilmayapman.",self.context)
+        self.assertNotIn('qachondan',second['reply'].lower())
+        self.assertIn('14 kun',second['reply'])
+        self.assertIn('shifokor',second['reply'].lower())
+        self.assertNotEqual(first['reply'],second['reply'])
+        self.assertNotEqual(second.get('action'),'book')
+        self.assertNotRegex(second['reply'],r'\d+\s*(mg|tabletka)')
+        self.assertTrue(second['sources'])
+
+    def test_short_or_spoken_duration_answers_keep_the_headache_context(self):
+        for phrase in ('14 kundan beri',"o'n to'rt kundan beri",'ikki haftadan beri'):
+            with self.subTest(phrase=phrase):
+                context={}
+                self.kb.respond('boshim ogriyapti',context)
+                answer=self.kb.respond(phrase,context)
+                self.assertIsNotNone(answer)
+                self.assertEqual(answer['intent'],'symptom_followup')
+                self.assertNotIn('qachondan',answer['reply'].lower())
+                self.assertEqual(answer['doctor']['id'],5)
+                self.assertNotEqual(answer.get('action'),'book')
+                self.assertTrue(context['headache'].get('duration'))
+
+    def test_duration_in_first_turn_is_not_asked_again_or_shared_between_patients(self):
+        answer=self.kb.respond('14 kundan beri boshim ogriyapti',self.context)
+        self.assertNotIn('qachondan',answer['reply'].lower())
+        again=self.kb.respond('boshim hali ham ogriyapti',self.context)
+        self.assertNotIn('qachondan',again['reply'].lower())
+        other=self.kb.respond('boshim ogriyapti',{})
+        self.assertIn('qachondan',other['reply'].lower())
+
+    def test_headache_followup_red_flags_precede_duration_or_booking(self):
+        self.kb.respond('14 kundan beri boshim ogriyapti',self.context)
+        answer=self.kb.respond("Ko'rishim yo'qoldi",self.context)
+        self.assertEqual(answer['intent'],'emergency')
+        self.assertIn('103',answer['reply'])
+        self.assertNotEqual(answer.get('action'),'book')
+
     def test_chat_direction_requests_include_spoken_steps_without_opening_map(self):
         phrases=('menga yo‘lni ayt','yo‘lni ber','nevrologga boradigan yo‘lni ayting',
                  'u yerga qanday borsam bo‘ladi','chapgami o‘ngami','meni u xonaga yo‘naltir',

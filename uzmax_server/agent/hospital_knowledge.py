@@ -26,6 +26,33 @@ def matches_term(text, term):
                           r'(?:lar)?(?:im|ing|ingiz|i|m)?(?:ga|ni|ning|da|dan|mi)?(?!\w)', text))
 
 
+def reported_duration(text, lang='uz-UZ'):
+    ones={'bir':1,'ikki':2,'uch':3,'tort':4,'besh':5,'olti':6,'yetti':7,'sakkiz':8,'toqqiz':9}
+    tens={'on':10,'yigirma':20,'ottiz':30,'qirq':40,'ellik':50,'oltmish':60,'yetmish':70,'sakson':80,'toqson':90}
+    single='|'.join(ones)
+    number=r'\d{1,4}|(?:'+'|'.join(tens)+r')(?:\s+(?:'+single+r'))?|'+single
+    units={'kun':'day','hafta':'week','oy':'month','yil':'year','soat':'hour','daqiqa':'minute',
+           'days':'day','day':'day','weeks':'week','week':'week','months':'month','month':'month',
+           'years':'year','year':'year','hours':'hour','hour':'hour',
+           'дней':'day','дня':'day','день':'day','недели':'week','недель':'week','неделю':'week',
+           'месяцев':'month','месяца':'month','месяц':'month','часов':'hour','часа':'hour','час':'hour'}
+    match=re.search(r'(?<!\w)('+number+r')\s*('+'|'.join(units)+r')(?:дан|dan|dir|lar)?(?:\s*beri)?(?!\w)',clean(text))
+    if not match:
+        return None
+    count=int(match[1]) if match[1].isdigit() else sum({**ones,**tens}[part] for part in match[1].split())
+    return {'count':count,'unit':units[match[2]]} if count>0 else None
+
+
+def duration_text(duration,lang):
+    count=duration['count']; unit=duration['unit']
+    if lang=='en-US':
+        return f"for {count} {unit}{'s' if count!=1 else ''}"
+    if lang=='ru-RU':
+        return f"{count} "+{'day':'дн.','week':'нед.','month':'мес.','year':'лет','hour':'ч.','minute':'мин.'}[unit]
+    return f"{count} "+{'day':'kundan beri','week':'haftadan beri','month':'oydan beri',
+                       'year':'yildan beri','hour':'soatdan beri','minute':'daqiqadan beri'}[unit]
+
+
 class HospitalKnowledge:
     def __init__(self, config_path=None):
         self.path = Path(config_path or CONFIG_DIR/'hospital.json')
@@ -245,6 +272,54 @@ class HospitalKnowledge:
         headache_red_flag=has(q,('boshim','bosh og','headache')) and has(q,('boynim qot','korishim yoqoldi','gapira olmay','falaj','stiff neck','lost vision'))
         return has(q,danger) or sudden_headache or medicine_overdose or headache_red_flag
 
+    def headache_response(self, text, context, doctor, lang, prefix):
+        state=context.setdefault('headache',{})
+        duration=reported_duration(text,lang)
+        if duration:
+            state['duration']=duration
+        known=duration_text(state['duration'],lang) if state.get('duration') else None
+        onset_needed=not known and not state.get('onset_asked')
+        state['onset_asked']=True
+        offer_queue=not onset_needed and bool(state.get('followup_asked'))
+        context['doctor_id']=doctor['id']
+        context['offered_queue']=offer_queue
+        location={
+            'uz-UZ':f'Dastlabki ko‘rik uchun {doctor["specialty"]}: {doctor["name"]}, {doctor["floor"]}-qavat, {doctor["room"]}.',
+            'en-US':f'For an assessment, see {doctor["name"]}, floor {doctor["floor"]}, room {doctor["room"]}.',
+            'ru-RU':f'Для осмотра: {doctor["name"]}, этаж {doctor["floor"]}, кабинет {doctor["room"]}.',
+        }[lang]
+        if onset_needed:
+            reply=prefix+location+' '+{
+                'uz-UZ':'Suv ichib, tinch joyda dam oling. Og‘riq qachondan beri bor?',
+                'en-US':'Drink water and rest. How long have you had the headache?',
+                'ru-RU':'Выпейте воды и отдохните. Как давно болит голова?',
+            }[lang]
+        else:
+            acknowledgement={
+                'uz-UZ':f'Bosh og‘rig‘i {known} davom etayotganini tushundim. ' if known else 'Davomiyligini aniq bilmasangiz ham, ',
+                'en-US':f'I understand the headache has lasted {known}. ' if known else 'Even if you are unsure of the duration, ',
+                'ru-RU':f'Понимаю, головная боль длится {known}. ' if known else 'Даже если длительность точно неизвестна, ',
+            }[lang]
+            care={
+                'uz-UZ':'davom etayotgan bosh og‘rig‘i uchun shifokor ko‘rigi kerak. Sababini faqat chat orqali aniqlab bo‘lmaydi. ',
+                'en-US':'a continuing headache needs a medical assessment. Its cause cannot be determined through chat alone. ',
+                'ru-RU':'при продолжающейся головной боли нужен осмотр врача. Причину нельзя установить только в чате. ',
+            }[lang]
+            question=({
+                'uz-UZ':'Qabul navbatiga yozilishni xohlaysizmi?',
+                'en-US':'Would you like to join the queue?',
+                'ru-RU':'Записать вас в очередь?',
+            } if offer_queue else {
+                'uz-UZ':'Og‘riq kuchayaptimi yoki boshqa alomatlar ham bormi?',
+                'en-US':'Is the pain getting worse, or do you have other symptoms?',
+                'ru-RU':'Боль усиливается или есть другие симптомы?',
+            })[lang]
+            reply=acknowledgement+care+prefix+location+' '+question
+            state['followup_asked']=True
+        return dict(intent='doctor' if onset_needed else 'symptom_followup',reply=reply,
+                    is_demo=self.config['is_demo'],doctor=doctor,route=self.route(doctor['id'],lang=lang),
+                    sources=self.sources(['headache','uz_103']))
+
     def respond(self, text, context, lang='uz-UZ', person_name=''):
         q=clean(text)
         if not q: return None
@@ -253,7 +328,7 @@ class HospitalKnowledge:
         prefix={'uz-UZ':'Namunaviy shifoxonada: ','en-US':'In the demo hospital: ','ru-RU':'В демонстрационной больнице: '}[lang] if self.config['is_demo'] else ''
         def result(intent,reply,**extra):
             return dict(intent=intent,reply=reply,is_demo=self.config['is_demo'],sources=[],**extra)
-        if self.emergency(q):
+        if self.emergency(q) or (context.get('headache') and self.emergency('boshim ogriyapti '+q)):
             card=next((card for card in self.medical['first_aid'] if card['emergency'] and has(q,card['keywords'])),None)
             reply={'uz-UZ':'Navbat kutmang. Darhol yoningizdagi xodimni chaqiring yoki 103 ga qo‘ng‘iroq qiling.',
                    'en-US':'Do not wait in the queue. Call nearby medical staff or dial 103 immediately.',
@@ -275,6 +350,8 @@ class HospitalKnowledge:
             answer['sources']=self.sources(medicine['source_ids'] if medicine else ['uz_registry','uz_rx','uz_antibiotics'])
             return answer
         first_aid=next((card for card in self.medical['first_aid'] if has(q,card['keywords'])),None)
+        if not first_aid and re.search(r'(?<!\w)bosh(?:im|ingiz|i)?\s+(?:\w+\s+){0,4}ogri',q):
+            first_aid=next(card for card in self.medical['first_aid'] if card['id']=='headache')
         if has(q,('birinchi yordam','first aid','первая помощь')) or (first_aid and first_aid['id']!='headache'):
             if not first_aid:
                 return result('first_aid','Avval joy xavfsizligini tekshiring. Hayotga xavf bo‘lsa 103 va yoningizdagi xodimni chaqiring. Qanday holat yuz berdi?',first_aid=None)
@@ -325,16 +402,19 @@ class HospitalKnowledge:
             context['doctor_id']=doctor['id']
             return result('booking_request','',doctor=doctor,route=self.route(doctor['id'],lang=lang),action='book')
         doctor_question=has(q,('doktor','shifokor','terapevt','qabul','doctor','physician','врач'))
+        duration_reply=(context.get('headache') and not first_aid and
+                        reported_duration(q,lang) and not self.choose_doctor(q,{},fallback=False))
+        if (first_aid and first_aid['id']=='headache') or duration_reply:
+            return self.headache_response(q,context,doctor,lang,prefix)
         known_symptom=first_aid is not None or any(matches_term(q,keyword) for doctor in self.config['doctors'] if doctor['id']!=1 for keyword in doctor.get('keywords',[]))
         if doctor_question or known_symptom:
             context['doctor_id']=doctor['id']
-            context['offered_queue']=not (first_aid and first_aid['id']=='headache')
+            context['offered_queue']=True
             if lang=='en-US': reply=f'For an initial assessment, see {doctor["specialty"]}: {doctor["name"]}, floor {doctor["floor"]}, room {doctor["room"]}. Would you like to join the queue?'
             elif lang=='ru-RU': reply=f'Для первичного осмотра: {doctor["specialty"]}, {doctor["name"]}, этаж {doctor["floor"]}, кабинет {doctor["room"]}. Записать вас в очередь?'
             else:
                 reply=f'Dastlabki ko‘rik uchun {doctor["specialty"]}: {doctor["name"]}, {doctor["floor"]}-qavat, {doctor["room"]}.'
-                if first_aid and first_aid['id']=='headache': reply+=' Suv ichib, tinch joyda dam oling. Og‘riq qachondan beri bor?'
-                else: reply+=' Qabul navbatiga yozilishni xohlaysizmi?'
+                reply+=' Qabul navbatiga yozilishni xohlaysizmi?'
             answer=result('doctor',prefix+reply,doctor=doctor,route=self.route(doctor['id'],lang=lang))
             if first_aid: answer['sources']=self.sources(first_aid['source_ids'])
             return answer

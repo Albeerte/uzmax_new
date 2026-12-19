@@ -1,5 +1,12 @@
 # RoboMed changes
 
+## v2026.12.19.7 — 2026-12-19
+
+- Fixed repeated headache-onset questions: reported duration is kept in each chat's context, acknowledged, and followed by a different question.
+- Supports short duration answers, numeric/spoken Uzbek numbers, and duration included in the first complaint. Headache red flags in subsequent turns retain emergency precedence; duration alone does not book a queue or prescribe medicine.
+- Added regression coverage for the reported transcript, context isolation and the actual text sent to TTS.
+- Added complete RPi 5 installation, provider setup, private key entry, API checks, startup and optional login-service commands for UzVoiceLab/OpenRouter/Fotima.
+
 ## v2026.12.19.6 — 2026-12-19
 
 - Added independent STT, TTS and LLM selectors to Settings. LLM choices are OpenRouter, DeepSeek and OpenAI; speech choices retain UzVoice/Fotima and Yandex paths.

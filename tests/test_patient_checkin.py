@@ -176,6 +176,24 @@ class PatientCheckInTests(unittest.TestCase):
         self.assertIn("Xarilov Jamshid", greeting)
         self.assertNotIn("ism va familiyangizni", greeting)
 
+    def test_headache_duration_is_remembered_in_chat_and_spoken_reply(self):
+        with patch.object(SilentTTS,'feed') as spoken, self.client.websocket_connect('/ws/chat') as ws:
+            ws.send_json({'type':'set_settings','live_mode':True})
+            ws.send_json({'type':'text_message','text':"Salam, boshim og'riyapti, naqil-ey."})
+            first, _=self.read_response(ws)
+            self.assertIn('qachondan',first.lower())
+            spoken.reset_mock()
+            ws.send_json({'type':'text_message','text':"14 kundan beri boshim og'riyapti. Sababini esa bilmayapman."})
+            second, events=self.read_response(ws)
+        self.assertIn('14 kun',second)
+        self.assertNotIn('qachondan',second.lower())
+        self.assertTrue(spoken.called)
+        self.assertTrue(all('qachondan' not in call.args[0].lower() for call in spoken.call_args_list))
+        guidance=next(event['guidance'] for event in events if event['type']=='hospital_guidance')
+        self.assertEqual(guidance['intent'],'symptom_followup')
+        self.assertTrue(guidance['sources'])
+        self.assertEqual(server.load_doctor_queue(),[])
+
     def test_queue_request_and_reception_transfer(self):
         initial = server.check_in_recognized_patient(self.person, "uz-UZ")
         text = "biroz boshim og\u02bbriyapti meni ro\u02bbyxatga ol"
