@@ -79,6 +79,21 @@ class CloudLaunchTests(unittest.TestCase):
             if os.name != "nt":
                 self.assertEqual(settings.stat().st_mode & 0o777, 0o600)
 
+    def test_uzvoice_stt_and_fotima_tts_launch_without_yandex_key(self):
+        module = self.launcher()
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            settings = root / 'uzmax_server/.env'
+            settings.parent.mkdir()
+            settings.write_text('STT_PROVIDER=uzvoice\nTTS_PROVIDER=uzvoice\n'
+                                'UZVOICE_API_KEY=test-uzvoice\nDEEPSEEK_API_KEY=test-deepseek\n')
+            with patch.dict(os.environ, {}, clear=True):
+                env = module.build_environment(root)
+            self.assertEqual(env['TTS_PROVIDER'], 'uzvoice')
+            self.assertEqual(module.missing_keys(env), [])
+            env.pop('UZVOICE_API_KEY')
+            self.assertEqual(module.missing_keys(env), ['UZVOICE_API_KEY'])
+
 
 class CloudSpeechTests(unittest.TestCase):
     def test_yandex_service_key_does_not_send_folder_id(self):

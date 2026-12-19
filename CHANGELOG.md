@@ -1,5 +1,12 @@
 # RoboMed changes
 
+## v2026.12.19.4 — 2026-12-19
+
+- Added UzVoiceLab Fotima nurse TTS with native 22,050 Hz PCM streaming, ordered replies, cancellation and visible provider errors.
+- Added TTS provider settings and the Fotima indicator; cloud launch supports Uzbek UzVoice STT/TTS with one private key. RU/EN retain the explicitly selected Yandex language paths.
+- Verified real Fotima service and RoboMed WebSocket audio: first audio about 1.62 s directly and 0.92 s through chat in these samples. Microphone, speaker playback and Raspberry Pi hardware were not part of these measurements.
+- Passed 108 Python tests, 12 JavaScript tests and responsive layout checks. General DeepSeek conversations still require a valid DeepSeek key; the saved key previously returned 401.
+
 ## v2026.12.19.3 — 2026-12-19
 
 - Added an operator-controlled 10/15/30/45°/s hand speed selector for movement-only tremor checks.

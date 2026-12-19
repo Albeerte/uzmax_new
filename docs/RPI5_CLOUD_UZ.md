@@ -20,7 +20,7 @@ Yangi qurilmada avval `git clone https://github.com/Albeerte/uzmax_new.git ~/rob
 
 ## Kalitlarni kiritish
 
-O‘zbekcha STT uchun Yandex o‘rniga UzVoiceLab’ni tanlash mumkin: [UzVoiceLab ulanishi](UZVOICE_STT_UZ.md). Bu holatda Yandex javob ovozi uchun ishlaydi; `STT_PROVIDER=uzvoice` tanlovi launcher tomonidan saqlanadi.
+O‘zbekcha STT va Fotima hamshira TTS uchun [UzVoiceLab ulanishi](UZVOICE_STT_UZ.md) bor: `STT_PROVIDER=uzvoice` va `TTS_PROVIDER=uzvoice` tanlang. Ikkala tanlov launcher tomonidan saqlanadi. Faqat o‘zbekcha UzVoice rejimida Yandex kaliti talab qilinmaydi; ruscha/inglizcha Yandex yo‘li uchun kerak.
 
 Yandex Cloud’da SpeechKit uchun service account yarating. Unga tegishli katalogda `ai.speechkit-stt.user` va `ai.speechkit-tts.user` rollari kerak. Service account API kalitini yarating va SpeechKit uchun kerakli scope/ruxsatlarni belgilang. API kaliti shu account katalogini o‘zi tanlaydi; STT so‘roviga `folderId` yuborilmaydi. [Yandex STT so‘rovi](https://yandex.cloud/en/docs/speechkit/stt/api/request-api), [autentifikatsiya](https://yandex.cloud/en/docs/speechkit/concepts/auth).
 
@@ -47,7 +47,7 @@ bash START_RPI5_CLOUD.sh --test-api
 bash START_RPI5_CLOUD.sh
 ```
 
-`--test-api` Yandex’da o‘zbekcha sinov ovozini yaratadi, shu PCM ovozni STT’dan o‘tkazadi va DeepSeek’dan javob oladi. Natijada `tts`, `stt`, `deepseek` va umumiy `ok` chiqadi. Ovoz fayli `.runtime/cloud/speech-test.wav` ga yoziladi. Bu mikrofon, karnay yoki robot mexanikasi sinovi emas. Xato bo‘lsa kalit qiymati chiqarilmasdan xizmat xatosi ko‘rsatiladi.
+`--test-api` tanlangan TTS xizmatida o‘zbekcha sinov ovozini yaratadi, uni 16 kHz formatida tanlangan STT’dan o‘tkazadi va DeepSeek’dan javob oladi. Natijada `tts`, `stt`, `deepseek` va umumiy `ok` chiqadi. Ovoz fayli `.runtime/cloud/speech-test.wav` ga yoziladi. Bu mikrofon, karnay yoki robot mexanikasi sinovi emas. Xato bo‘lsa kalit qiymati chiqarilmasdan xizmat xatosi ko‘rsatiladi.
 
 Pi’ning o‘zidagi Chromium’da **http://127.0.0.1:1324/** ni oching. Mikrofonga va kameraga ruxsat bering, chatda tilni tanlang va suhbatni boshlang. `Ctrl+C` bilan serverni to‘xtating. Boshqa port kerak bo‘lsa `bash START_RPI5_CLOUD.sh --port 1325` ishlating.
 

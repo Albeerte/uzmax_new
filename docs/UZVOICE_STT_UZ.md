@@ -1,19 +1,21 @@
-# UzVoiceLab STT bilan RoboMed
+# UzVoiceLab STT va Fotima hamshira ovozi bilan RoboMed
 
-`STT_PROVIDER=uzvoice` tanlansa, o‘zbekcha mikrofon audiosi serverdan UzVoiceLab realtime xizmatiga yuboriladi. Yandex javobni ovozda aytishda qoladi. Suhbat modeli bu o‘zgarish bilan almashtirilmaydi.
+`STT_PROVIDER=uzvoice` tanlansa, o‘zbekcha mikrofon audiosi serverdan UzVoiceLab realtime xizmatiga yuboriladi. `TTS_PROVIDER=uzvoice` javobni **Fotima hamshira** ovozida aytadi. Ikkalasi bitta shaxsiy UzVoice kaliti bilan ishlaydi. Suhbat javobini DeepSeek yoki shifoxonaning ichki yo‘riqchisi tayyorlaydi.
 
 ## Sozlash
 
-RoboMed **Settings** bo‘limida `STT_PROVIDER` ni `uzvoice` qiling va UzVoice API key maydoniga shaxsiy kalitingizni kiriting. Kalit maydoni parol sifatida ko‘rsatiladi. Yoki `uzmax_server/.env` ni qurilmada tahrirlang:
+RoboMed **Settings** bo‘limida `STT_PROVIDER` va `TTS_PROVIDER` ni `uzvoice` qiling va UzVoice API key maydoniga shaxsiy kalitingizni kiriting. Kalit maydoni parol sifatida ko‘rsatiladi. Yoki `uzmax_server/.env` ni qurilmada tahrirlang:
 
 ```dotenv
 STT_PROVIDER=uzvoice
+TTS_PROVIDER=uzvoice
 UZVOICE_API_BASE_URL=https://xabarnavis.uz/uzvoicelab/api/v1
 UZVOICE_REALTIME_URL=https://xabarnavis.uz/uzvoicelab/api/v1/realtime
 UZVOICE_WEBSOCKET_URL=wss://xabarnavis.uz/uzvoicelab/api/v1/realtime
 UZVOICE_API_KEY=YOUR_PRIVATE_KEY_HERE
 UZVOICE_API_KEY_ID=
 UZVOICE_STT_TIMEOUT=12
+UZVOICE_TTS_TIMEOUT=30
 ```
 
 Kalitning IDsi ixtiyoriy metadata, autentifikatsiya uchun maxfiy kalit kerak. Qo‘shtirnoq tashqarisida `https\://` yoki satr oxiridagi `\` belgilarini qo‘shmang. Kalitni URL, GitHub yoki brauzer chatiga yozmang. `.env` Git’dan chiqarilgan; eski oshkor bo‘lgan kalitni hisobingizdan almashtirish mumkin.
@@ -43,12 +45,25 @@ Paketlar hali o‘rnatilmagan bo‘lsa avval `bash INSTALL_RPI5_CLOUD.sh` ishlat
 
 UzVoice audio yuboriladigan tashqi xizmat. Ovozdagi ism va shikoyat ham audio tarkibida yuborilishi mumkin. Bu integratsiya audioni alohida faylga saqlamaydi; qisqa HTTP qayta urinish uchun joriy gap RAM’da turadi. Asosiy RoboMed chatining bemor qaydlari esa avvalgi qoidalarga muvofiq saqlanadi.
 
+## Fotima hamshira — TTS
+
+RoboMed agent javobini shu WSS manziliga `{"type":"tts","text":"Assalomu alaykum!"}` shaklida yuboradi. Server `tts.start`, binary PCM16 paketlari va `tts.end` qaytaradi. Ovozi `fotima`, chiqishi **22 050 Hz mono PCM16**. Har bir paket brauzerga shu haqiqiy chastota bilan uzatiladi.
+
+Ulanish birinchi matnda ochiladi. Navbatdagi jumla oldingisi tugagach yuboriladi; 4 000 belgidan uzun matn qismlarga bo‘linadi. Suhbatni to‘xtatish TTS ulanishini yopadi va eski audio navbatini tozalaydi. Xizmat xatosi chatga chiqariladi. Chat sarlavhasida **Fotima / UzVoice** ko‘rinadi.
+
+Fotima ovozi va sur’ati xizmat tomonidan belgilanadi. `YANDEX_TTS_VOICE`, `YANDEX_TTS_SPEED` va `YANDEX_TTS_SAMPLE_RATE` Fotima uchun ishlatilmaydi. Ruscha/inglizcha til tanlanganda Yandex TTS yo‘li ishlaydi; bu tillar uchun Yandex kaliti ham kerak. Faqat o‘zbekcha UzVoice STT/TTS bilan launcher Yandex kalitini talab qilmaydi. DeepSeek bilan erkin suhbat uchun ishlaydigan DeepSeek kaliti kerak.
+
+TTS uchun javob matni ham tashqi UzVoice xizmatiga yuboriladi. HTTP orqali alohida tekshirish manzili `POST /api/v1/realtime/tts`, JSON `text`, Authorization Bearer; natija WAV. RoboMed suhbatda birinchi ovozni kutishni kamaytirish uchun WSS oqimidan foydalanadi. O‘zbekcha Fotima xatosidan keyin boshqa ovoz avtomatik tanlanmaydi.
+
 ## Sinov natijasi va chegarasi
 
 2026-12-19 kuni mavjud sintetik o‘zbekcha WAV bilan WSS ulanishi, partial va final tekshirildi. Birinchi partial gap tugashidan oldin keldi; final oxirgi paketdan keyin taxminan 0.44 soniyada olindi. Qisqa namunada ayrim so‘zlar, jumladan RoboMed nomi xato tanildi. Bu aniqlik yoki barcha xonalardagi tezlik kafolati emas; haqiqiy mikrofon, shovqin va odamlarning nutqi alohida tekshiriladi.
 
+2026-12-19 kuni Fotima TTS real xizmati ham tekshirildi: 7.62 soniyalik namuna, 335 988 bayt PCM, birinchi paket 1.62 soniyada. RoboMed `/ws/chat` orqali salomlashuvda 41 audio paket, 330 868 bayt va 22 050 Hz olindi; birinchi paket 0.92 soniyada keldi, TTS xatosi kuzatilmadi. Bu o‘lchovlar mikrofon, karnay kechikishi yoki DeepSeek javob vaqtini o‘z ichiga olmaydi. Raspberry Pi va haqiqiy karnayda alohida tekshirish kerak.
+
 ```bash
 .venv/bin/python -m unittest discover -s tests -p test_uzvoice_stt.py
+.venv/bin/python -m unittest discover -s tests -p test_uzvoice_tts.py
 .venv/bin/python -m unittest discover -s tests -p test_stt_streaming.py
 .venv/bin/python -m unittest discover -s tests -p test_patient_checkin.py
 ```

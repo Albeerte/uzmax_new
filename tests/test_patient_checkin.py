@@ -44,6 +44,9 @@ class SilentTTS:
 
 class PatientCheckInTests(unittest.TestCase):
     def setUp(self):
+        self.voice_env = patch.dict(os.environ, {'TTS_PROVIDER':'yandex'})
+        self.voice_env.start()
+        self.addCleanup(self.voice_env.stop)
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
         root = Path(self.temp.name)
@@ -79,6 +82,30 @@ class PatientCheckInTests(unittest.TestCase):
             if event["type"] == "ready_to_listen":
                 break
         return next(event["text"] for event in events if event["type"] == "llm_done"), events
+
+    def test_fotima_audio_reaches_chat_with_native_sample_rate(self):
+        spoken = []
+        class FotimaTTS(SilentTTS):
+            sample_rate = 22050
+            def feed(self, text):
+                spoken.append(text)
+                self.audio_queue.put_nowait(b'\1\0' * 320)
+        with patch.dict(os.environ, {'TTS_PROVIDER':'uzvoice'}), \
+                patch.object(server, 'UzVoiceSynthesizer', lambda: object(), create=True), \
+                patch.object(server, 'UzVoiceTtsSession', FotimaTTS, create=True), \
+                self.client.websocket_connect('/ws/chat') as ws:
+            ws.send_json({'type':'set_settings','live_mode':True})
+            ws.send_json({'type':'text_message','text':'nevrologga boradigan yolni ayting'})
+            reply, events = self.read_response(ws)
+        chunks = [event for event in events if event['type']=='tts_chunk']
+        self.assertTrue(chunks, 'Fotima PCM did not reach the browser')
+        self.assertTrue(all(event['sample_rate']==22050 for event in chunks))
+        self.assertEqual(base64.b64decode(chunks[0]['audio']), b'\1\0' * 320)
+        started = next(event for event in events if event['type']=='response_started')
+        self.assertEqual(started['tts_provider'], 'uzvoice')
+        self.assertEqual(started['tts_voice'], 'fotima')
+        self.assertTrue(spoken)
+        self.assertIn('305-xona', reply)
 
     def test_headache_is_not_a_greeting_or_english(self):
         text = "biroz boshim og\u02bbriyapti"

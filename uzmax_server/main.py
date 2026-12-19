@@ -87,6 +87,7 @@ from agent.hand_serial import HandLink
 from agent.hospital_knowledge import HospitalKnowledge
 from agent.medicine_registry import MedicineRegistry
 from agent.uzvoice_stt import UzVoiceRecognizer, UzVoiceSttSession
+from agent.uzvoice_tts import UzVoiceSynthesizer, UzVoiceTtsSession
 from public_access import is_local_operator
 from hospital_robot import get_patients as get_hospital_patients
 from hospital_robot import get_visits as get_hospital_visits
@@ -459,12 +460,14 @@ SETTINGS_KEYS = [
     "YANDEX_TTS_SPEED",
     "YANDEX_TTS_SAMPLE_RATE",
     "STT_PROVIDER",
+    "TTS_PROVIDER",
     "UZVOICE_API_BASE_URL",
     "UZVOICE_REALTIME_URL",
     "UZVOICE_WEBSOCKET_URL",
     "UZVOICE_API_KEY",
     "UZVOICE_API_KEY_ID",
     "UZVOICE_STT_TIMEOUT",
+    "UZVOICE_TTS_TIMEOUT",
     "ARDUINO_CLI_PATH",
     "ESP32_FQBN",
 ]
@@ -489,10 +492,12 @@ SETTINGS_DEFAULTS = {
     "YANDEX_TTS_SPEED": "1.1",
     "YANDEX_TTS_SAMPLE_RATE": "48000",
     "STT_PROVIDER": "yandex_stream",
+    "TTS_PROVIDER": "yandex",
     "UZVOICE_API_BASE_URL": "https://xabarnavis.uz/uzvoicelab/api/v1",
     "UZVOICE_REALTIME_URL": "https://xabarnavis.uz/uzvoicelab/api/v1/realtime",
     "UZVOICE_WEBSOCKET_URL": "wss://xabarnavis.uz/uzvoicelab/api/v1/realtime",
     "UZVOICE_STT_TIMEOUT": "12",
+    "UZVOICE_TTS_TIMEOUT": "30",
 }
 
 
@@ -1468,12 +1473,17 @@ async def save_settings(payload: dict):
     if tts_sample_rate not in (16000, 24000, 48000):
         return JSONResponse({"ok": False, "message": "YANDEX_TTS_SAMPLE_RATE must be 16000, 24000, or 48000"}, status_code=400)
 
-    if values.get('STT_PROVIDER','').lower()=='uzvoice':
+    if (values.get('TTS_PROVIDER') or 'yandex').lower() not in {'yandex','uzvoice'}:
+        return JSONResponse({'ok':False,'message':'TTS_PROVIDER: yandex yoki uzvoice tanlang.'},status_code=400)
+    if 'uzvoice' in (values.get('STT_PROVIDER','').lower(), values.get('TTS_PROVIDER','').lower()):
         try:
             UzVoiceRecognizer(api_key=values.get('UZVOICE_API_KEY',''),
                 realtime_url=values.get('UZVOICE_REALTIME_URL') or None,
                 websocket_url=values.get('UZVOICE_WEBSOCKET_URL') or None,
                 timeout=values.get('UZVOICE_STT_TIMEOUT') or 12)
+            UzVoiceSynthesizer(api_key=values.get('UZVOICE_API_KEY',''),
+                websocket_url=values.get('UZVOICE_WEBSOCKET_URL') or None,
+                timeout=values.get('UZVOICE_TTS_TIMEOUT') or 30)
         except (ValueError,TypeError):
             return JSONResponse({'ok':False,'message':'UzVoice HTTPS/WSS manzili yoki timeout noto‘g‘ri. Kalitni URLga qo‘shmang.'},status_code=400)
     write_env_values(values)
@@ -4683,14 +4693,17 @@ async def websocket_endpoint(websocket: WebSocket):
             llm.brain.last_result = None
 
         tts_audio_queue = asyncio.Queue()
-        session_class = create_tts_session if LOCAL_VOICE_MODE else TtsStreamingSession
+        use_fotima = (not LOCAL_VOICE_MODE and current_lang=='uz-UZ' and
+                      os.getenv('TTS_PROVIDER','yandex').lower()=='uzvoice')
+        session_class = (create_tts_session if LOCAL_VOICE_MODE else
+                         UzVoiceTtsSession if use_fotima else TtsStreamingSession)
         tts_session = session_class(
-            synthesizer,
+            UzVoiceSynthesizer() if use_fotima else synthesizer,
             YANDEX_TTS_SPEED,
             24000 if LOCAL_VOICE_MODE else YANDEX_TTS_SAMPLE_RATE,
             loop,
             tts_audio_queue,
-            current_voice,
+            'fotima' if use_fotima else current_voice,
         )
         active_tts_session = tts_session
         tts_session.start()
@@ -4698,7 +4711,9 @@ async def websocket_endpoint(websocket: WebSocket):
         def feed_tts(text: str):
             tts_session.feed(tts_readable_text(text, current_lang))
 
-        await websocket.send_json({"type": "response_started", "response_id": generation})
+        await websocket.send_json({"type": "response_started", "response_id": generation,
+            "tts_provider": 'local' if LOCAL_VOICE_MODE else 'uzvoice' if use_fotima else 'yandex',
+            "tts_voice": 'fotima' if use_fotima else current_voice})
 
         async def send_tts_text(text: str):
             return
@@ -4718,7 +4733,7 @@ async def websocket_endpoint(websocket: WebSocket):
                         "type": "tts_chunk",
                         "response_id": generation,
                         "encoding": "linear16",
-                        "sample_rate": getattr(tts_session, "sample_rate", 24000) if LOCAL_VOICE_MODE else YANDEX_TTS_SAMPLE_RATE,
+                        "sample_rate": getattr(tts_session, "sample_rate", 24000 if LOCAL_VOICE_MODE else YANDEX_TTS_SAMPLE_RATE),
                         "audio": base64.b64encode(audio_chunk).decode("ascii"),
                     })
                 while not tts_audio_queue.empty():
@@ -4912,13 +4927,15 @@ async def websocket_endpoint(websocket: WebSocket):
             })
 
         try:
-            await asyncio.wait_for(tts_session.finish(), timeout=90 if LOCAL_VOICE_MODE else 20)
+            await asyncio.wait_for(tts_session.finish(), timeout=90 if LOCAL_VOICE_MODE or use_fotima else 20)
             if getattr(tts_session, "error", None) and generation == response_generation:
                 await websocket.send_json({"type": "chat_error", "message": safe_error(RuntimeError(tts_session.error))})
         except asyncio.TimeoutError:
             logger.warning("TTS finish timed out; continuing with text response")
             tts_session.cancel()
             if generation == response_generation and not response_cancelled.is_set():
+                if use_fotima:
+                    await websocket.send_json({'type':'chat_error','message':'UzVoice Fotima ovozini kutish vaqti tugadi. Qayta urinib ko‘ring.'})
                 await websocket.send_json({"type": "tts_end", "response_id": generation})
         except (asyncio.CancelledError, Exception):
             pass

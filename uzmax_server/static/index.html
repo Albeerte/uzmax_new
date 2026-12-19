@@ -797,7 +797,7 @@
 
       <div class="card chat-card">
         <div class="card-head">
-          <span class="card-title">💬 AI Chat</span>
+          <span class="card-title">💬 AI Chat <small id="tts-source" style="font-weight:400;font-size:.7rem"></small></span>
           <select class="btn btn-ghost btn-sm" id="lang-sel" onchange="setLang(this.value)"
             style="border:1px solid var(--border2);padding:4px 8px;border-radius:7px;font-size:.78rem;font-family:inherit;background:var(--surface);color:var(--text);cursor:pointer;outline:none;">
             <option value="uz-UZ">O'zbekcha</option>
@@ -2091,12 +2091,14 @@ const SETTINGS_KEYS = [
   'YANDEX_TTS_SPEED',
   'YANDEX_TTS_SAMPLE_RATE',
   'STT_PROVIDER',
+  'TTS_PROVIDER',
   'UZVOICE_API_BASE_URL',
   'UZVOICE_REALTIME_URL',
   'UZVOICE_WEBSOCKET_URL',
   'UZVOICE_API_KEY',
   'UZVOICE_API_KEY_ID',
   'UZVOICE_STT_TIMEOUT',
+  'UZVOICE_TTS_TIMEOUT',
   'ARDUINO_CLI_PATH',
   'ESP32_FQBN',
 ];
@@ -2167,12 +2169,14 @@ function buildSettingsUI(){
             ${fieldHtml('YANDEX_TTS_SPEED','Yandex TTS speed','1.1')}
             ${fieldHtml('YANDEX_TTS_SAMPLE_RATE','Yandex TTS sample rate','48000')}
             ${fieldHtml('STT_PROVIDER','Speech-to-text provider','yandex_stream')}
+            ${fieldHtml('TTS_PROVIDER','Text-to-speech provider (uzvoice = Fotima hamshira)','uzvoice')}
             ${fieldHtml('UZVOICE_API_KEY','UzVoice realtime API key','uzvc_...', 'password')}
             ${fieldHtml('UZVOICE_API_BASE_URL','UzVoice API base URL','https://xabarnavis.uz/uzvoicelab/api/v1')}
             ${fieldHtml('UZVOICE_REALTIME_URL','UzVoice realtime HTTP URL','https://xabarnavis.uz/uzvoicelab/api/v1/realtime')}
             ${fieldHtml('UZVOICE_WEBSOCKET_URL','UzVoice realtime WebSocket URL','wss://xabarnavis.uz/uzvoicelab/api/v1/realtime')}
             ${fieldHtml('UZVOICE_API_KEY_ID','UzVoice key ID (metadata)','')}
             ${fieldHtml('UZVOICE_STT_TIMEOUT','UzVoice final timeout (seconds)','12')}
+            ${fieldHtml('UZVOICE_TTS_TIMEOUT','UzVoice TTS timeout (seconds)','30')}
             ${fieldHtml('ARDUINO_CLI_PATH','Arduino CLI path','C:\\\\Program Files\\\\Arduino IDE\\\\resources\\\\app\\\\lib\\\\backend\\\\resources\\\\arduino-cli.exe')}
             ${fieldHtml('ESP32_FQBN','ESP32 board FQBN','esp32:esp32:esp32')}
           </div>
@@ -2468,6 +2472,8 @@ function wsInit() {
         maybeAutoListen();
         break;
       case 'response_started':
+        document.getElementById('tts-source').textContent = m.tts_provider === 'uzvoice'
+          ? '· Fotima / UzVoice' : m.tts_provider === 'yandex' ? '· Yandex' : '';
         currentRespId = m.response_id;
         isAgentSpeaking = true;
         ttsStreamEnded = false;

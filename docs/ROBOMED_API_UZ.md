@@ -202,6 +202,7 @@ Ulanganida `ok`, `frame` (768 son), `rows`, `cols`, `min`, `max`, `avg`, `center
 |---|---|---|---|
 | Yandex jonli STT v3 | `stt.api.cloud.yandex.net:443`; gRPC `speechkit.stt.v3.Recognizer/RecognizeStreaming` | `YANDEX_API_KEY`, `STT_PROVIDER=yandex_stream` | [STT va oqim](https://aistudio.yandex.ru/en/docs/speechkit/stt/streaming) |
 | UzVoiceLab jonli STT | `wss://xabarnavis.uz/uzvoicelab/api/v1/realtime`; final HTTP `POST /realtime/stt` | `UZVOICE_API_KEY`, `STT_PROVIDER=uzvoice`; 16 kHz PCM16, Uzbek | [RoboMed ulanish yo‘riqnomasi](UZVOICE_STT_UZ.md) |
+| UzVoiceLab Fotima hamshira TTS | Xuddi shu WSS; `tts` → `tts.start` + binary PCM + `tts.end`; HTTP `POST /realtime/tts` → WAV | `UZVOICE_API_KEY`, `TTS_PROVIDER=uzvoice`; 22 050 Hz mono PCM16, Uzbek | [Fotima sozlash](UZVOICE_STT_UZ.md) |
 | Yandex STT zaxira REST | `POST https://stt.api.cloud.yandex.net/speech/v1/stt:recognize` | Xuddi shu kalit; LPCM audio | [STT](https://aistudio.yandex.ru/en/docs/speechkit/stt/) |
 | Yandex TTS v3 | `tts.api.cloud.yandex.net:443`; gRPC `speechkit.tts.v3.Synthesizer/StreamSynthesis` | `YANDEX_API_KEY`, `YANDEX_TTS_VOICE_UZ`, `YANDEX_TTS_SPEED` | [TTS](https://aistudio.yandex.ru/en/docs/speechkit/tts/) |
 | DeepSeek suhbat | `POST https://api.deepseek.com/chat/completions` | `DEEPSEEK_API_KEY`, `DEEPSEEK_BASE_URL`, `DEEPSEEK_MODEL=deepseek-flash` | [Chat Completions](https://api-docs.deepseek.com/api/create-chat-completion/) |
@@ -209,7 +210,7 @@ Ulanganida `ok`, `frame` (768 son), `rows`, `cols`, `min`, `max`, `avg`, `center
 
 Yandex gRPC metadata: `authorization: Api-Key <YANDEX_API_KEY>`. DeepSeek: `Authorization: Bearer <DEEPSEEK_API_KEY>`. Haqiqiy kalitlar bu hujjatga yoki JSON sxemasiga kiritilmagan. Kalit olish: [Yandex Cloud konsoli](https://console.yandex.cloud/), [DeepSeek API Keys](https://platform.deepseek.com/api_keys).
 
-Joriy bulut profili uchun Yandex va DeepSeek yetarli. OpenAI/Gemini/Fotima/lokal LLM yo‘llari boshqa profillarga tegishli; ular bu ikki kalitli profil uchun qo‘shimcha majburiy API emas.
+Bulut profilida Yandex STT/TTS yoki o‘zbekcha UzVoiceLab STT + Fotima TTS tanlanadi. Ikkala speech provider `uzvoice` bo‘lsa, UzVoice kaliti yetarli; DeepSeek suhbat uchun alohida kerak. Ruscha/inglizcha Yandex yo‘li Yandex kalitini ham talab qiladi. OpenAI/Gemini/lokal LLM boshqa profillarga tegishli.
 
 Kalitni qurilmada kiriting:
 
@@ -221,6 +222,6 @@ bash START_RPI5_CLOUD.sh --test-api
 bash START_RPI5_CLOUD.sh
 ```
 
-`--test-api` haqiqiy Yandex va DeepSeek so‘rovlarini bajaradi, natijani maxfiy kalitni chiqarmasdan ko‘rsatadi. Kalitni almashtirgandan keyin yangi chat ulanishi/serverni qayta ishga tushirish kerak bo‘lishi mumkin. To‘liq o‘rnatish uchun [RPi bulut profili](RPI5_CLOUD_UZ.md).
+`--test-api` tanlangan STT/TTS va DeepSeek so‘rovlarini bajaradi, natijani maxfiy kalitni chiqarmasdan ko‘rsatadi. Kalitni almashtirgandan keyin yangi chat ulanishi/serverni qayta ishga tushirish kerak bo‘lishi mumkin. To‘liq o‘rnatish uchun [RPi bulut profili](RPI5_CLOUD_UZ.md).
 
 Standart FastAPI yordamchi manzillari `/docs`, `/redoc`, `/openapi.json` va Swagger OAuth redirect’i ham bor; statik fayllar `/static/...` da. Ular yuqoridagi 50 amaliy operatsiyaga qo‘shib sanalmagan. Bu hujjat to‘liq endpoint inventari; barcha yozish va apparat buyruqlari amalda bajarib sinovdan o‘tkazildi degani emas.

@@ -1,4 +1,4 @@
-"""RoboMed: Yandex SpeechKit voice + DeepSeek chat, without local LLM/STT servers."""
+"""RoboMed: cloud speech (UzVoiceLab or Yandex) + DeepSeek chat."""
 import argparse
 import asyncio
 import json
@@ -18,8 +18,10 @@ def build_environment(root=ROOT, port=1324):
     env.update({key: value for key, value in dotenv_values(root / "uzmax_server/.env", encoding="utf-8-sig").items()
                 if value is not None})
     requested_stt=env.get('STT_PROVIDER','').lower()
+    requested_tts=env.get('TTS_PROVIDER','').lower()
     env.update(UZMAX_OFFLINE="0", UZMAX_VOICE_BACKEND="cloud", UZMAX_CLOUD_PROVIDER="yandex-deepseek",
                STT_PROVIDER='uzvoice' if requested_stt=='uzvoice' else 'yandex_stream',
+               TTS_PROVIDER='uzvoice' if requested_tts=='uzvoice' else 'yandex',
                ROBOT_BRAIN_URL="", UZMAX_HOST="127.0.0.1", UZMAX_PORT=str(port))
     defaults = {"DEEPSEEK_MODEL": "deepseek-flash", "DEEPSEEK_BASE_URL": "https://api.deepseek.com",
                 "DEEPSEEK_TIMEOUT": "30", "DEEPSEEK_MAX_TOKENS": "512", "YANDEX_TTS_VOICE": "yulduz",
@@ -36,8 +38,12 @@ def build_environment(root=ROOT, port=1324):
 
 
 def missing_keys(env):
-    required=['YANDEX_API_KEY','DEEPSEEK_API_KEY']
-    if env.get('STT_PROVIDER')=='uzvoice': required.append('UZVOICE_API_KEY')
+    required=[]
+    if env.get('STT_PROVIDER')!='uzvoice' or env.get('TTS_PROVIDER')!='uzvoice':
+        required.append('YANDEX_API_KEY')
+    required.append('DEEPSEEK_API_KEY')
+    if 'uzvoice' in (env.get('STT_PROVIDER'),env.get('TTS_PROVIDER')):
+        required.append('UZVOICE_API_KEY')
     return [key for key in required
             if not env.get(key, "").strip() or "YOUR" in env[key].upper() or "_HERE" in env[key].upper()]
 
@@ -50,8 +56,10 @@ def prepare_face_models():
 
 
 def check_dependencies():
+    from agent import speech_to_text, text_to_speech, uzvoice_stt, uzvoice_tts
+    if os.getenv('STT_PROVIDER')=='uzvoice' and os.getenv('TTS_PROVIDER')=='uzvoice':
+        return
     from yandex.cloud.ai.tts.v3 import tts_pb2, tts_service_pb2_grpc
-    from agent import speech_to_text, text_to_speech
     if not hasattr(tts_pb2, "StreamSynthesisRequest") or not tts_service_pb2_grpc.SynthesizerStub:
         raise RuntimeError("Yandex SpeechKit v3 SDK missing; run bash INSTALL_RPI5_CLOUD.sh")
 
@@ -61,15 +69,34 @@ async def test_apis():
     from agent.speech_to_text import YandexSpeechRecognizer
     from agent.text_to_speech import YandexStreamingSynthesizer
     report = {}
-    text_queue, audio_queue = queue.Queue(), queue.Queue()
-    text_queue.put("Assalomu alaykum. Men RoboMed shifoxona robotiman.")
-    text_queue.put(None)
-    synth = YandexStreamingSynthesizer(os.getenv("YANDEX_CATALOG_ID"), os.environ["YANDEX_API_KEY"],
-                                      role=os.getenv("YANDEX_TTS_ROLE_UZ", "neutral"))
-    await asyncio.to_thread(synth.synthesize_streaming, text_queue, audio_queue, 1.0, 16000,
-                            os.getenv("YANDEX_TTS_VOICE_UZ", "yulduz"))
-    pcm = b"".join(chunk for chunk in list(audio_queue.queue) if chunk)
-    report["tts"] = {"ok": bool(pcm), "audio_bytes": len(pcm)}
+    greeting="Assalomu alaykum. Men RoboMed shifoxona robotiman."
+    tts_provider=os.getenv('TTS_PROVIDER','yandex')
+    if tts_provider=='uzvoice':
+        from agent.uzvoice_tts import UzVoiceSynthesizer, UzVoiceTtsSession
+        synth=UzVoiceSynthesizer()
+        audio_queue=asyncio.Queue()
+        session=UzVoiceTtsSession(synth,1.0,22050,asyncio.get_running_loop(),audio_queue,'fotima')
+        session.start(); session.feed(greeting)
+        await session.finish()
+        blocks=[]
+        while not audio_queue.empty():
+            block=audio_queue.get_nowait()
+            if block: blocks.append(block)
+        pcm=b''.join(blocks)
+        native_rate=22050
+    else:
+        text_queue, audio_queue = queue.Queue(), queue.Queue()
+        text_queue.put(greeting)
+        text_queue.put(None)
+        synth = YandexStreamingSynthesizer(os.getenv("YANDEX_CATALOG_ID"), os.environ["YANDEX_API_KEY"],
+                                          role=os.getenv("YANDEX_TTS_ROLE_UZ", "neutral"))
+        await asyncio.to_thread(synth.synthesize_streaming, text_queue, audio_queue, 1.0, 16000,
+                                os.getenv("YANDEX_TTS_VOICE_UZ", "yulduz"))
+        pcm = b"".join(chunk for chunk in list(audio_queue.queue) if chunk)
+        native_rate=16000
+    report["tts"] = {"ok": bool(pcm), "audio_bytes": len(pcm), 'provider':tts_provider,
+                     'voice':'fotima' if tts_provider=='uzvoice' else os.getenv('YANDEX_TTS_VOICE_UZ','yulduz'),
+                     'sample_rate':native_rate}
     if synth.last_error:
         report["tts"]["error"] = safe_error(RuntimeError(synth.last_error))
     if pcm:
@@ -78,8 +105,13 @@ async def test_apis():
         with wave.open(str(folder / "speech-test.wav"), "wb") as output:
             output.setnchannels(1)
             output.setsampwidth(2)
-            output.setframerate(16000)
+            output.setframerate(native_rate)
             output.writeframes(pcm)
+        if native_rate!=16000:
+            import numpy as np
+            from scipy.signal import resample_poly
+            pcm=np.clip(resample_poly(np.frombuffer(pcm,dtype='<i2').astype(np.float32),
+                                     320,441),-32768,32767).astype('<i2').tobytes()
         if os.getenv('STT_PROVIDER')=='uzvoice':
             from agent.uzvoice_stt import UzVoiceRecognizer, UzVoiceSttSession
             recognizer=UzVoiceRecognizer()
@@ -133,7 +165,8 @@ def main():
         print(json.dumps(report, ensure_ascii=False, indent=2))
         raise SystemExit(0 if report["ok"] else 1)
     if args.check:
-        print("Ready: STT=" + env['STT_PROVIDER'] + ", Yandex TTS + " + env["DEEPSEEK_MODEL"] + "; settings and imports checked (API access not tested).")
+        print("Ready: STT=" + env['STT_PROVIDER'] + ", TTS=" + env['TTS_PROVIDER'] +
+              (' (Fotima)' if env['TTS_PROVIDER']=='uzvoice' else '') + ' + ' + env["DEEPSEEK_MODEL"] + "; settings and imports checked (API access not tested).")
         return
     print(f"RoboMed API voice: http://127.0.0.1:{args.port}/", flush=True)
     os.execve(sys.executable, [sys.executable, str(ROOT / "uzmax_server/main.py")], env)
