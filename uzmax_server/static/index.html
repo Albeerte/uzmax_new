@@ -2070,6 +2070,10 @@ const SETTINGS_KEYS = [
   'YANDEX_API_KEY',
   'YANDEX_CATALOG_ID',
   'DEEPSEEK_API_KEY',
+  'LLM_PROVIDER',
+  'OPENROUTER_API_KEY',
+  'OPENROUTER_MODEL',
+  'OPENROUTER_BASE_URL',
   'DEEPSEEK_MODEL',
   'DEEPSEEK_BASE_URL',
   'OPENAI_API_KEY',
@@ -2102,6 +2106,12 @@ const SETTINGS_KEYS = [
   'ARDUINO_CLI_PATH',
   'ESP32_FQBN',
 ];
+
+function providerSelectHtml(key, label, options){
+  return `<div class="env-field"><label for="set-${key}">${label}</label>
+    <select id="set-${key}" class="inp">${options.map(([value,text]) =>
+      `<option value="${value}">${text}</option>`).join('')}</select></div>`;
+}
 
 function fieldHtml(key, label, placeholder='', type='text'){
   const input = `<input id="set-${key}" type="${type}" class="inp" placeholder="${placeholder}" autocomplete="off">`;
@@ -2145,9 +2155,19 @@ function buildSettingsUI(){
         </div>
         <div class="card-body">
           <div class="env-grid">
+            ${providerSelectHtml('STT_PROVIDER','Ovozni matnga — STT',[
+              ['uzvoice','UzVoiceLab — jonli o‘zbekcha'],['yandex_stream','Yandex — jonli'],['yandex_sync','Yandex — yakuniy matn']])}
+            ${providerSelectHtml('TTS_PROVIDER','Javob ovozi — TTS',[
+              ['uzvoice','Fotima hamshira — UzVoiceLab'],['yandex','Yandex SpeechKit']])}
+            ${providerSelectHtml('LLM_PROVIDER','Suhbat modeli — LLM',[
+              ['openrouter','OpenRouter'],['deepseek','DeepSeek'],['openai','OpenAI']])}
+            ${fieldHtml('OPENROUTER_API_KEY','OpenRouter API key','sk-or-...', 'password')}
+            ${fieldHtml('OPENROUTER_MODEL','OpenRouter model','openrouter/free')}
+            ${fieldHtml('UZVOICE_API_KEY','UzVoice realtime API key','uzvc_...', 'password')}
             ${fieldHtml('YANDEX_API_KEY','Yandex SpeechKit API key','AQVN...', 'password')}
             ${fieldHtml('YANDEX_CATALOG_ID','Yandex catalog/folder ID','b1g...')}
             ${fieldHtml('DEEPSEEK_API_KEY','DeepSeek API key','sk-...', 'password')}
+            ${fieldHtml('OPENROUTER_BASE_URL','OpenRouter API URL','https://openrouter.ai/api/v1')}
             ${fieldHtml('DEEPSEEK_MODEL','DeepSeek chatbot model','deepseek-flash')}
             ${fieldHtml('DEEPSEEK_BASE_URL','DeepSeek base URL','https://api.deepseek.com')}
             ${fieldHtml('OPENAI_API_KEY','OpenAI API key','sk-...', 'password')}
@@ -2168,9 +2188,6 @@ function buildSettingsUI(){
             ${fieldHtml('YANDEX_TTS_ROLE_UZ','Yandex Uzbek voice role','neutral')}
             ${fieldHtml('YANDEX_TTS_SPEED','Yandex TTS speed','1.1')}
             ${fieldHtml('YANDEX_TTS_SAMPLE_RATE','Yandex TTS sample rate','48000')}
-            ${fieldHtml('STT_PROVIDER','Speech-to-text provider','yandex_stream')}
-            ${fieldHtml('TTS_PROVIDER','Text-to-speech provider (uzvoice = Fotima hamshira)','uzvoice')}
-            ${fieldHtml('UZVOICE_API_KEY','UzVoice realtime API key','uzvc_...', 'password')}
             ${fieldHtml('UZVOICE_API_BASE_URL','UzVoice API base URL','https://xabarnavis.uz/uzvoicelab/api/v1')}
             ${fieldHtml('UZVOICE_REALTIME_URL','UzVoice realtime HTTP URL','https://xabarnavis.uz/uzvoicelab/api/v1/realtime')}
             ${fieldHtml('UZVOICE_WEBSOCKET_URL','UzVoice realtime WebSocket URL','wss://xabarnavis.uz/uzvoicelab/api/v1/realtime')}
@@ -2194,6 +2211,7 @@ function buildSettingsUI(){
           ${modelRow('GPT 4.1 mini','OPENAI_MODEL','gpt-4.1-mini','Set')}
           ${modelRow('GPT 4.1 nano','OPENAI_MODEL','gpt-4.1-nano','Set')}
           ${modelRow('DeepSeek Flash','DEEPSEEK_MODEL','deepseek-flash','Set')}
+          ${modelRow('OpenRouter Free','OPENROUTER_MODEL','openrouter/free','Set')}
           ${modelRow('DeepSeek V4 Pro','DEEPSEEK_MODEL','deepseek-v4-pro','Set')}
           ${modelRow('Uzbek v3 female','YANDEX_TTS_VOICE_UZ','yulduz','Uz voice')}
           ${modelRow('Uzbek v3 female','YANDEX_TTS_VOICE_UZ','zamira','Uz voice')}
@@ -2258,8 +2276,8 @@ function buildSettingsUI(){
         <div class="card-body">
           <div class="gesture-help">
             UzVoiceLab o‘zbekcha STT va Fotima hamshira ovozini beradi; Yandex boshqa tanlangan nutq yo‘llari uchun ishlaydi.
-            DeepSeek suhbat javobini tayyorlaydi. Kalit yoki model saqlanganda ochiq chat keyingi javobda yangi sozlamani oladi.
-            DeepSeek 401 qaytarsa kalitni, 402 qaytarsa hisob balansini tekshiring. Face ID lokal InsightFace orqali ishlaydi.
+            Suhbat javobini tanlangan OpenRouter, DeepSeek yoki OpenAI tayyorlaydi. Kalit yoki model saqlanganda ochiq chat keyingi javobda yangi sozlamani oladi.
+            OpenRouter uchun bepul model: <code>openrouter/free</code>. 401 qaytarsa kalitni, 402 qaytarsa hisob balansini tekshiring. Face ID lokal InsightFace orqali ishlaydi.
           </div>
           <pre style="font-size:.78rem;background:var(--muted-lt);padding:12px;border-radius:8px;border:1px solid var(--border);overflow-x:auto;color:var(--text2);margin-top:10px;">RPi thermal setup:
 sudo raspi-config

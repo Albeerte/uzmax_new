@@ -70,6 +70,31 @@ TTS uchun javob matni ham tashqi UzVoice xizmatiga yuboriladi. HTTP orqali alohi
 
 To‘liq STT/TTS/LLM sinovi uchun `bash START_RPI5_CLOUD.sh --test-api` ishlaydi. DeepSeek kaliti noto‘g‘ri bo‘lsa LLM qismi alohida xato beradi; bu UzVoice kaliti xato ekanini bildirmaydi.
 
+## Settings’da uchta mustaqil tanlov
+
+Settings boshidagi menyular:
+
+- **STT:** UzVoiceLab jonli o‘zbekcha, Yandex jonli yoki Yandex yakuniy tanish.
+- **TTS:** Fotima hamshira (UzVoiceLab) yoki Yandex SpeechKit.
+- **LLM:** OpenRouter, DeepSeek yoki OpenAI.
+
+OpenRouter uchun **LLM = OpenRouter**, **OpenRouter model = `openrouter/free`** tanlang va [OpenRouter API keys](https://openrouter.ai/settings/keys) dan olingan kalitni parol maydoniga kiriting. **Save settings** bosilgach keyingi suhbat yangi tanlovdan foydalanadi. DeepSeek kaliti OpenRouter kaliti o‘rnida ishlamaydi. Tanlangan provayder xato bersa, boshqa LLM’ga yashirin o‘tish yo‘q.
+
+Yangi Pi o‘rnatishda `.env` hali mavjud bo‘lmasa `deploy/cloud/cloud.example.env` nusxasidan boshlang, so‘ng `deploy/cloud/configure.py` orqali kalitlarni maxfiy kiriting. Konfigurator faqat tanlangan xizmatlarning kalitlarini so‘raydi. Yangi namuna UzVoice/Fotima/OpenRouter’ni tanlaydi; avvalgi `.env` qayta yozilmaydi.
+
+```dotenv
+STT_PROVIDER=uzvoice
+TTS_PROVIDER=uzvoice
+LLM_PROVIDER=openrouter
+OPENROUTER_API_KEY=YOUR_PRIVATE_OPENROUTER_KEY
+OPENROUTER_MODEL=openrouter/free
+OPENROUTER_BASE_URL=https://openrouter.ai/api/v1
+```
+
+UzVoice kaliti yuqoridagi nutq sozlamalarida kiritiladi. OpenRouter so‘rovlari `https://openrouter.ai/api/v1/chat/completions` ga Bearer kaliti bilan yuboriladi. `openrouter/free` mavjud bepul modelni, jumladan so‘rov talab qilgan tool calling imkoniyatiga mos modelni tanlaydi; model va tezlik o‘zgarishi mumkin. Kvota/bandlik sababli 429 chiqishi mumkin. [OpenRouter Free Router](https://openrouter.ai/docs/guides/routing/routers/free-router), [limitlar](https://openrouter.ai/docs/api/reference/limits).
+
+2026-12-19 kuni OpenRouter bilan `--test-api` to‘liq o‘tdi: STT, LLM va TTS `ok:true`. RoboMed ichida sintetik savol yuborilganda sakkiz partial, yakuniy matn, o‘zbekcha AI javobi va Fotima ovozining 489 984 bayti olindi; xato kuzatilmadi. Bu mikrofon yoki haqiqiy karnay ijrosi sinovi emas. Haqiqiy kalitlar va xususiy sinov fayllari GitHub’ga qo‘shilmaydi; misollarda kalit o‘rniga placeholder ishlatiladi.
+
 ## DeepSeek suhbatini tekshirish
 
 `DEEPSEEK_API_KEY` ni Settings’da maxfiy kiriting, modelni `deepseek-flash`, base URLni `https://api.deepseek.com` qilib saqlang. Ochiq chat keyingi javobda yangi kalit/modelni oladi va oldingi suhbat tarixini saqlaydi. `.env` faylini tashqaridan qo‘lda o‘zgartirsangiz serverni qayta boshlang.

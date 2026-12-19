@@ -174,7 +174,7 @@ Ro‘yxatdan o‘tish paytida `face_identity.registration_id` serverning `regist
 | `stt_partial` | `text` — gap davomida taxminiy matn |
 | `stt_final` | `text` — yakuniy tanilgan nutq |
 | `stt_empty` | Nutq aniqlanmadi |
-| `response_started` | `response_id`, `tts_provider`, `tts_voice` |
+| `response_started` | `response_id`, `tts_provider`, `tts_voice`, `llm_provider` |
 | `hospital_guidance` | `response_id`, `guidance`: intent, reply, route?, doctor?, sources, is_demo |
 | `llm_partial` | `response_id`, `text` — javob matni bo‘lagi |
 | `llm_done` | `response_id`, `text` — to‘liq javob |
@@ -186,7 +186,7 @@ Ro‘yxatdan o‘tish paytida `face_identity.registration_id` serverning `regist
 | `registration_cancelled` | Ro‘yxatga olish tugatildi |
 | `patient_registered` | `person`, `queue` |
 | `queue_updated` | `queue` |
-| `chat_error` | `message`; DeepSeek xatosida `provider`, `status_code` (401/402/429) |
+| `chat_error` | `message`; LLM xatosida `provider`, `status_code` yoki konfiguratsiya `code` |
 
 `response_id` mos kelmagan eski audio/matnni ijro qilmang. `llm_done` kelishi audio ham tugaganini bildirmaydi — `tts_end` va ijro tugashini kuting. Audio tezligini `sample_rate` dan oling: bulutda odatda 48000, lokal profilda 24000 bo‘lishi mumkin. `tts_text` uchun eski mijoz kodi bor, ammo joriy server bu xabarni yubormaydi.
 
@@ -206,11 +206,12 @@ Ulanganida `ok`, `frame` (768 son), `rows`, `cols`, `min`, `max`, `avg`, `center
 | Yandex STT zaxira REST | `POST https://stt.api.cloud.yandex.net/speech/v1/stt:recognize` | Xuddi shu kalit; LPCM audio | [STT](https://aistudio.yandex.ru/en/docs/speechkit/stt/) |
 | Yandex TTS v3 | `tts.api.cloud.yandex.net:443`; gRPC `speechkit.tts.v3.Synthesizer/StreamSynthesis` | `YANDEX_API_KEY`, `YANDEX_TTS_VOICE_UZ`, `YANDEX_TTS_SPEED` | [TTS](https://aistudio.yandex.ru/en/docs/speechkit/tts/) |
 | DeepSeek suhbat | `POST https://api.deepseek.com/chat/completions` | `DEEPSEEK_API_KEY`, `DEEPSEEK_BASE_URL`, `DEEPSEEK_MODEL=deepseek-flash` | [Chat Completions](https://api-docs.deepseek.com/api/create-chat-completion/) |
+| OpenRouter suhbat | `POST https://openrouter.ai/api/v1/chat/completions` | `LLM_PROVIDER=openrouter`, `OPENROUTER_API_KEY`, `OPENROUTER_MODEL=openrouter/free` | [OpenRouter docs](https://openrouter.ai/docs/quickstart) |
 | O‘zbekiston dori reyestri | `GET https://back.uzpharm-control.uz/api/v1/drug-registration-certificates/?search=...&page=1` | Kalit talab qilinmaydigan ochiq qidiruv; RoboMed `/api/medicines` orqali murojaat qiladi | [Rasmiy reyestr](https://uzpharm-control.uz/registry/drugs) |
 
 Yandex gRPC metadata: `authorization: Api-Key <YANDEX_API_KEY>`. DeepSeek: `Authorization: Bearer <DEEPSEEK_API_KEY>`. Haqiqiy kalitlar bu hujjatga yoki JSON sxemasiga kiritilmagan. Kalit olish: [Yandex Cloud konsoli](https://console.yandex.cloud/), [DeepSeek API Keys](https://platform.deepseek.com/api_keys).
 
-Bulut profilida Yandex STT/TTS yoki o‘zbekcha UzVoiceLab STT + Fotima TTS tanlanadi. Ikkala speech provider `uzvoice` bo‘lsa, UzVoice kaliti yetarli; DeepSeek suhbat uchun alohida kerak. Ruscha/inglizcha Yandex yo‘li Yandex kalitini ham talab qiladi. OpenAI/Gemini/lokal LLM boshqa profillarga tegishli.
+Bulut profilida STT, TTS va LLM Settings’da mustaqil tanlanadi. Ikkala speech provider `uzvoice` bo‘lsa nutq uchun UzVoice kaliti yetarli; suhbat uchun tanlangan OpenRouter, DeepSeek yoki OpenAI kaliti kerak. Ruscha/inglizcha Yandex yo‘li Yandex kalitini ham talab qiladi. `openrouter/free` bepul modellarni tanlaydi; pullik modelga avtomatik o‘tilmaydi.
 
 Kalitni qurilmada kiriting:
 

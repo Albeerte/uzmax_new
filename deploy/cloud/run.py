@@ -1,4 +1,4 @@
-"""RoboMed: cloud speech (UzVoiceLab or Yandex) + DeepSeek chat."""
+"""RoboMed: selected cloud speech and LLM providers."""
 import argparse
 import asyncio
 import json
@@ -20,10 +20,12 @@ def build_environment(root=ROOT, port=1324):
     requested_stt=env.get('STT_PROVIDER','').lower()
     requested_tts=env.get('TTS_PROVIDER','').lower()
     env.update(UZMAX_OFFLINE="0", UZMAX_VOICE_BACKEND="cloud", UZMAX_CLOUD_PROVIDER="yandex-deepseek",
-               STT_PROVIDER='uzvoice' if requested_stt=='uzvoice' else 'yandex_stream',
+               STT_PROVIDER=requested_stt if requested_stt in {'uzvoice','yandex_stream','yandex_sync'} else 'yandex_stream',
                TTS_PROVIDER='uzvoice' if requested_tts=='uzvoice' else 'yandex',
                ROBOT_BRAIN_URL="", UZMAX_HOST="127.0.0.1", UZMAX_PORT=str(port))
-    defaults = {"DEEPSEEK_MODEL": "deepseek-flash", "DEEPSEEK_BASE_URL": "https://api.deepseek.com",
+    defaults = {'LLM_PROVIDER':'deepseek','OPENROUTER_MODEL':'openrouter/free',
+                'OPENROUTER_BASE_URL':'https://openrouter.ai/api/v1',
+                "DEEPSEEK_MODEL": "deepseek-flash", "DEEPSEEK_BASE_URL": "https://api.deepseek.com",
                 "DEEPSEEK_TIMEOUT": "30", "DEEPSEEK_MAX_TOKENS": "512", "YANDEX_TTS_VOICE": "yulduz",
                 "YANDEX_TTS_VOICE_UZ": "yulduz", "YANDEX_TTS_VOICE_RU": "yulduz_ru",
                 "YANDEX_TTS_VOICE_EN": "john", "YANDEX_TTS_ROLE_UZ": "neutral",
@@ -41,7 +43,8 @@ def missing_keys(env):
     required=[]
     if env.get('STT_PROVIDER')!='uzvoice' or env.get('TTS_PROVIDER')!='uzvoice':
         required.append('YANDEX_API_KEY')
-    required.append('DEEPSEEK_API_KEY')
+    selected=env.get('LLM_PROVIDER','deepseek')
+    required.append({'openrouter':'OPENROUTER_API_KEY','openai':'OPENAI_API_KEY'}.get(selected,'DEEPSEEK_API_KEY'))
     if 'uzvoice' in (env.get('STT_PROVIDER'),env.get('TTS_PROVIDER')):
         required.append('UZVOICE_API_KEY')
     return [key for key in required
@@ -131,12 +134,14 @@ async def test_apis():
         reply = "".join([part async for part in llm.get_response_stream([
             {"role": "system", "content": "Siz RoboMed shifoxona robotisiz. Bir qisqa jumlada o'zbekcha javob bering."},
             {"role": "user", "content": report["stt"].get("text") or "Salom, siz kimsiz?"}])])
-        report["deepseek"] = {"ok": bool(reply), "model": llm.model, "reply": reply}
+        report["llm"] = {"ok": bool(reply), "provider":llm.provider, "model": llm.model, "reply": reply}
     except Exception as exc:
-        report["deepseek"] = {"ok": False, "error": safe_error(exc)}
+        report["llm"] = {"ok": False, "provider":llm.provider, "error": safe_error(exc)}
     finally:
         await llm.aclose()
-    report["ok"] = all(report[key]["ok"] for key in ("tts", "stt", "deepseek"))
+    if report['llm'].get('provider')=='deepseek':
+        report['deepseek']=report['llm']  # Retain the original DeepSeek report field.
+    report["ok"] = all(report[key]["ok"] for key in ("tts", "stt", "llm"))
     return report
 
 
@@ -145,7 +150,7 @@ def main():
     parser.add_argument("--port", type=int, default=1324)
     action = parser.add_mutually_exclusive_group()
     action.add_argument("--check", action="store_true", help="Check keys/dependencies without making paid API calls")
-    action.add_argument("--test-api", action="store_true", help="Synthesize Uzbek, recognize the audio and request a DeepSeek reply")
+    action.add_argument("--test-api", action="store_true", help="Synthesize Uzbek, recognize the audio and request a reply from the selected LLM")
     action.add_argument("--prepare-faces", action="store_true", help="Prepare only face models, without downloading LLM or STT models")
     args = parser.parse_args()
     sys.path.insert(0, str(ROOT / "uzmax_server"))
@@ -166,7 +171,8 @@ def main():
         raise SystemExit(0 if report["ok"] else 1)
     if args.check:
         print("Ready: STT=" + env['STT_PROVIDER'] + ", TTS=" + env['TTS_PROVIDER'] +
-              (' (Fotima)' if env['TTS_PROVIDER']=='uzvoice' else '') + ' + ' + env["DEEPSEEK_MODEL"] + "; settings and imports checked (API access not tested).")
+              (' (Fotima)' if env['TTS_PROVIDER']=='uzvoice' else '') + ', LLM=' + env['LLM_PROVIDER'] +
+              "; settings and imports checked (API access not tested).")
         return
     print(f"RoboMed API voice: http://127.0.0.1:{args.port}/", flush=True)
     os.execve(sys.executable, [sys.executable, str(ROOT / "uzmax_server/main.py")], env)

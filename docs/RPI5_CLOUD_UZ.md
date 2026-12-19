@@ -1,8 +1,8 @@
-# RoboMed — Pi 5 uchun Yandex + DeepSeek
+# RoboMed — Pi 5 uchun UzVoice/Fotima + OpenRouter yoki DeepSeek
 
-Bu rejimda mikrofon ovozi Yandex SpeechKit STT’ga yuboriladi. DeepSeek suhbat javobini tayyorlaydi, Yandex SpeechKit v3 esa uni ovozga aylantiradi. O‘zbekcha, ruscha va inglizcha tanlash saqlanadi. Kamera, yuz tanish, bemor ro‘yxati, navbat va ESP32 USB boshqaruvi Pi’da ishlaydi. Suhbat uchun internet va xizmatlarda ishlaydigan API kalitlari/balans kerak.
+Settings’da STT, TTS va LLM mustaqil tanlanadi. Yangi namuna o‘zbekcha **UzVoiceLab STT + Fotima hamshira TTS + OpenRouter `openrouter/free`** bilan ishlaydi. Yandex, DeepSeek va OpenAI ham tanlanadi. Kamera, yuz tanish, bemor ro‘yxati, navbat va ESP32 USB boshqaruvi Pi’da ishlaydi. Suhbat uchun internet va tanlangan xizmatlarning ishlaydigan API kalitlari kerak.
 
-Standart `STT_PROVIDER=yandex_stream`: SpeechKit v3 gap davomida oraliq matnni **STT Partial** paneliga yuboradi. `Jonli` belgisi gapirilayotganini, `Yakuniy` esa tanish tugaganini bildiradi. Yakuniy matn keyingi tinglash boshlanguncha panelda qoladi. Stream ishlamasa, qisqa audio REST tanish orqali yakuniy matn olishga uriniladi. Interrupt yoki yangi tinglash eski stream’ni bekor qiladi.
+UzVoiceLab va `yandex_stream` gap davomida **STT Partial** panelini yangilaydi. `Jonli` belgisi gapirilayotganini, `Yakuniy` esa tanish tugaganini bildiradi. Yakuniy matn keyingi tinglash boshlanguncha panelda qoladi. Interrupt yoki yangi tinglash eski stream’ni bekor qiladi. `yandex_sync` tanlovi faqat yakuniy matn beradi.
 
 ## Mavjud lokal o‘rnatishdan o‘tish
 
@@ -29,10 +29,12 @@ Yandex Cloud’da SpeechKit uchun service account yarating. Unga tegishli katalo
 Pi terminalida:
 
 ```bash
+# Faqat .env hali yo‘q bo‘lsa yangi namunadan boshlang:
+if [ ! -f uzmax_server/.env ]; then cp deploy/cloud/cloud.example.env uzmax_server/.env; fi
 .venv/bin/python deploy/cloud/configure.py
 ```
 
-Yandex va DeepSeek kalitlarini kiritishda belgilar ekranga chiqmaydi — bu odatiy holat. Saqlangan kalitni qoldirish uchun Enter bosing. Katalog ID service account SpeechKit kaliti uchun ixtiyoriy. `.env` ichidagi boshqa sozlamalar va bemorlar bazasi saqlanadi. Kalitlar `uzmax_server/.env` da qoladi; bu fayl GitHub’ga yuborilmaydi. Kalitlarni chatga yozmang.
+Konfigurator `.env` ichidagi tanlovga qarab faqat kerakli xizmatlarning kalitlarini so‘raydi. Yangi namunada UzVoice va OpenRouter kalitlari kerak. [OpenRouter API keys](https://openrouter.ai/settings/keys) orqali kalit yarating; model `openrouter/free`. Kalitni kiritishda belgilar ekranga chiqmaydi. Saqlangan kalitni qoldirish uchun Enter bosing. `.env` ichidagi boshqa sozlamalar saqlanadi. Kalitlar `uzmax_server/.env` da qoladi; bu fayl GitHub’ga yuborilmaydi.
 
 ## Tekshirish va ishga tushirish
 
@@ -47,7 +49,7 @@ bash START_RPI5_CLOUD.sh --test-api
 bash START_RPI5_CLOUD.sh
 ```
 
-`--test-api` tanlangan TTS xizmatida o‘zbekcha sinov ovozini yaratadi, uni 16 kHz formatida tanlangan STT’dan o‘tkazadi va DeepSeek’dan javob oladi. Natijada `tts`, `stt`, `deepseek` va umumiy `ok` chiqadi. Ovoz fayli `.runtime/cloud/speech-test.wav` ga yoziladi. Bu mikrofon, karnay yoki robot mexanikasi sinovi emas. Xato bo‘lsa kalit qiymati chiqarilmasdan xizmat xatosi ko‘rsatiladi.
+`--test-api` tanlangan TTS xizmatida o‘zbekcha sinov ovozini yaratadi, uni 16 kHz formatida tanlangan STT’dan o‘tkazadi va tanlangan LLM’dan javob oladi. Natijada `tts`, `stt`, `llm` va umumiy `ok` chiqadi. DeepSeek tanlanganda eski `deepseek` maydoni ham saqlanadi. Ovoz fayli `.runtime/cloud/speech-test.wav` ga yoziladi. Bu mikrofon, karnay yoki robot mexanikasi sinovi emas. Xato bo‘lsa kalit qiymati chiqarilmasdan xizmat xatosi ko‘rsatiladi.
 
 Pi’ning o‘zidagi Chromium’da **http://127.0.0.1:1324/** ni oching. Mikrofonga va kameraga ruxsat bering, chatda tilni tanlang va suhbatni boshlang. `Ctrl+C` bilan serverni to‘xtating. Boshqa port kerak bo‘lsa `bash START_RPI5_CLOUD.sh --port 1325` ishlating.
 

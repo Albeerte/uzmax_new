@@ -35,35 +35,55 @@ def configured_secret(value: str | None) -> str | None:
 
 def safe_error(exc: Exception) -> str:
     text = str(exc)
+    for name in ('DEEPSEEK_API_KEY','OPENROUTER_API_KEY','OPENAI_API_KEY'):
+        value=os.getenv(name,'')
+        if value and len(value)>8:
+            text=text.replace(value,'***')
     text = re.sub(r"(api key:\s*)\S+", r"\1***", text, flags=re.IGNORECASE)
     text = re.sub(r"(Bearer\s+)[A-Za-z0-9._=\-]+", r"\1***", text, flags=re.IGNORECASE)
     text = re.sub(r"(Api-Key\s+)[A-Za-z0-9._=\-]+", r"\1***", text, flags=re.IGNORECASE)
     return text
 
 
-def deepseek_service_issue(exc: Exception):
+class LLMConfigurationError(RuntimeError):
+    pass
+
+
+def cloud_service_issue(exc: Exception, provider='deepseek'):
     """Translate provider failures without returning its body, key or account data."""
     causes = set()
     current = exc
+    label={'deepseek':'DeepSeek','openrouter':'OpenRouter','openai':'OpenAI'}.get(provider,'AI')
     messages = {
-        401: 'DeepSeek API kaliti rad etildi. Settings’da ishlaydigan kalitni saqlang.',
-        402: 'DeepSeek hisob balansi yetarli emas. Hisob balansini to‘ldiring.',
-        429: 'DeepSeek so‘rovlar chegarasiga yetdi. Birozdan keyin qayta urinib ko‘ring.',
+        401: f'{label} API kaliti rad etildi. Settings’da ishlaydigan kalitni saqlang.',
+        402: f'{label} hisob balansi yoki kalit limiti yetarli emas. Hisobni tekshiring.',
+        403: f'{label} modeliga ruxsat berilmadi. Hisob va model ruxsatlarini tekshiring.',
+        404: f'{label} modeli topilmadi. Settings’da model nomini tekshiring.',
+        429: f'{label} so‘rovlar chegarasiga yetdi. Birozdan keyin qayta urinib ko‘ring.',
     }
     while current is not None and id(current) not in causes:
         causes.add(id(current))
+        if isinstance(current,LLMConfigurationError):
+            return {'provider':provider,'code':'missing_key',
+                    'message':f'{label} API kaliti sozlanmagan. Settings’da kalitni kiriting.'}
         status = getattr(current, 'status_code', None)
         if status in messages:
-            return {'status_code': status, 'provider': 'deepseek', 'message': messages[status]}
+            return {'status_code': status, 'provider': provider, 'message': messages[status]}
         current = current.__cause__ or current.__context__
     return None
+
+
+def deepseek_service_issue(exc: Exception):
+    return cloud_service_issue(exc,'deepseek')
 
 
 class OpenAIClient:
     """Multi-provider Cloud LLM Client (DeepSeek/OpenAI chat + Google Gemini fallback)."""
 
     def __init__(self, api_key: str = None, model: str = None):
-        self.strict_cloud = os.getenv("UZMAX_CLOUD_PROVIDER") == "yandex-deepseek"
+        selected = os.getenv('LLM_PROVIDER', '').strip().lower()
+        self.strict_cloud = (os.getenv("UZMAX_CLOUD_PROVIDER") == "yandex-deepseek" or
+                             selected in {'deepseek','openrouter','openai'})
         self.brain = None
         if os.getenv("ROBOT_BRAIN_URL"):
             from .brain import BrainClient
@@ -92,6 +112,20 @@ class OpenAIClient:
         self.yandex_model = os.getenv("YANDEX_GPT_MODEL", "yandexgpt")
         self.yandex_base_url = os.getenv("YANDEX_GPT_BASE_URL", "https://llm.api.cloud.yandex.net")
         self.yandex_available = not self.strict_cloud and bool(self.yandex_api_key and self.yandex_folder_id)
+        if selected == 'openrouter':
+            self.provider = 'openrouter'
+            self.model = model or os.getenv('OPENROUTER_MODEL') or 'openrouter/free'
+            self.gemini_client = None
+            self.yandex_available = False
+            key = configured_secret(os.getenv('OPENROUTER_API_KEY'))
+            if key:
+                self.client = AsyncOpenAI(api_key=key,
+                    base_url=os.getenv('OPENROUTER_BASE_URL') or 'https://openrouter.ai/api/v1',
+                    timeout=float(os.getenv('OPENROUTER_TIMEOUT','30')), max_retries=1)
+            return
+        if selected == 'openai':
+            openai_key = configured_secret(api_key or os.getenv('OPENAI_API_KEY'))
+            deepseek_key = None
         if deepseek_key:
             try:
                 self.client = AsyncOpenAI(
@@ -145,6 +179,9 @@ class OpenAIClient:
             return {"max_tokens": max_tokens or int(os.getenv("DEEPSEEK_MAX_TOKENS", "512")),
                     "temperature": 0.3 if temperature is None else temperature,
                     "extra_body": {"thinking": {"type": "disabled"}}}
+        if self.provider == 'openrouter':
+            return {'max_tokens':max_tokens or int(os.getenv('OPENROUTER_MAX_TOKENS','512')),
+                    'temperature':0.3 if temperature is None else temperature}
         return {} if temperature is None else {"temperature": temperature}
 
     def _yandex_model_uri(self) -> str:
@@ -279,7 +316,7 @@ class OpenAIClient:
                 if self.offline:
                     raise RuntimeError("Lokal LLM javob bermadi. llama-server holatini tekshiring.") from exc
                 if self.strict_cloud:
-                    raise RuntimeError("DeepSeek javob bermadi: " + safe_error(exc)) from exc
+                    raise RuntimeError(self.provider + " javob bermadi: " + safe_error(exc)) from exc
                 logger.warning("[LLM] %s request failed, trying fallback: %s", self.provider, safe_error(exc))
 
         async for content in self._stream_fallback_text(messages):
@@ -313,6 +350,9 @@ class OpenAIClient:
             if self.alloma and self.language == "uz-UZ":
                 messages = [{**message, "content": encode_alloma(message["content"])} for message in messages]
         if self.client is None and self.gemini_client is None and not self.yandex_available:
+            if self.strict_cloud:
+                label={'openrouter':'OpenRouter','deepseek':'DeepSeek','openai':'OpenAI'}.get(self.provider,'LLM')
+                raise LLMConfigurationError(label+' API kaliti sozlanmagan.')
             yield "LLM API kaliti sozlanmagan. Iltimos, .env fayliga DEEPSEEK_API_KEY, OPENAI_API_KEY, GEMINI_API_KEY yoki YANDEX_API_KEY kiriting."
             return
 
@@ -333,7 +373,7 @@ class OpenAIClient:
                 )
             except Exception as exc:
                 if self.strict_cloud:
-                    raise RuntimeError("DeepSeek javob bermadi: " + safe_error(exc)) from exc
+                    raise RuntimeError(self.provider + " javob bermadi: " + safe_error(exc)) from exc
                 if self.offline:
                     async for content in self._stream_text(messages):
                         yield content

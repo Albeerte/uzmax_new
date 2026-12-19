@@ -1,5 +1,14 @@
 # RoboMed changes
 
+## v2026.12.19.6 — 2026-12-19
+
+- Added independent STT, TTS and LLM selectors to Settings. LLM choices are OpenRouter, DeepSeek and OpenAI; speech choices retain UzVoice/Fotima and Yandex paths.
+- Added explicit OpenRouter credentials/model configuration, defaulting to `openrouter/free`. Provider selection and key changes refresh the next chat turn while preserving history; a missing selected key never silently uses a saved DeepSeek key.
+- Updated the cloud launcher, private key configurator and API test to honor selected providers. Error reporting and key redaction cover OpenRouter too.
+- Real API round-trip passed for UzVoice STT, OpenRouter and Fotima TTS. The real RoboMed WebSocket then recognized a synthetic spoken question (eight partials), received an Uzbek OpenRouter reply and returned 489,984 PCM bytes at 22,050 Hz with no errors.
+- Three dropdown save/load checks and responsive layouts passed. Microphone, physical speaker playback and Raspberry Pi hardware were not part of the synthetic voice test.
+- Passed 116 Python tests and 12 JavaScript tests. API keys and private voice reports remain outside Git.
+
 ## v2026.12.19.5 — 2026-12-19
 
 - Refresh changed cloud LLM keys and models in an open chat on its next turn, preserving conversation history and releasing the old client.

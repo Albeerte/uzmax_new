@@ -94,6 +94,43 @@ class CloudLaunchTests(unittest.TestCase):
             env.pop('UZVOICE_API_KEY')
             self.assertEqual(module.missing_keys(env), ['UZVOICE_API_KEY'])
 
+    def test_launcher_uses_selected_openrouter_key_and_preserves_speech_choices(self):
+        module=self.launcher()
+        with tempfile.TemporaryDirectory() as folder:
+            root=Path(folder)
+            settings=root/'uzmax_server/.env'; settings.parent.mkdir()
+            settings.write_text('STT_PROVIDER=yandex_sync\nTTS_PROVIDER=uzvoice\nLLM_PROVIDER=openrouter\n'
+                                'OPENROUTER_API_KEY=test-router\nUZVOICE_API_KEY=test-uzvoice\nYANDEX_API_KEY=test-yandex\n')
+            with patch.dict(os.environ,{},clear=True):
+                env=module.build_environment(root)
+            self.assertEqual(env['STT_PROVIDER'],'yandex_sync')
+            self.assertEqual(env['TTS_PROVIDER'],'uzvoice')
+            self.assertEqual(env['LLM_PROVIDER'],'openrouter')
+            self.assertEqual(module.missing_keys(env),[])
+            env.pop('OPENROUTER_API_KEY')
+            self.assertEqual(module.missing_keys(env),['OPENROUTER_API_KEY'])
+
+    def test_private_configure_prompts_only_for_selected_uzvoice_and_openrouter(self):
+        spec=importlib.util.spec_from_file_location('cloud_configure',ROOT/'deploy/cloud/configure.py')
+        module=importlib.util.module_from_spec(spec); spec.loader.exec_module(module)
+        from dotenv import dotenv_values
+        with tempfile.TemporaryDirectory() as folder:
+            root=Path(folder); settings=root/'uzmax_server/.env'; settings.parent.mkdir()
+            settings.write_text('STT_PROVIDER=uzvoice\nTTS_PROVIDER=uzvoice\nLLM_PROVIDER=openrouter\nFACE_MIN_SAMPLES=4\n')
+            with patch.object(module,'ROOT',root), \
+                    patch.object(module.getpass,'getpass',side_effect=['router-private-test','uzvoice-private-test']) as prompt, \
+                    patch('builtins.input',return_value='') as plain_input, patch('sys.stdout',io.StringIO()) as output:
+                module.main()
+            values=dotenv_values(settings)
+            self.assertEqual(values.get('OPENROUTER_API_KEY'),'router-private-test')
+            self.assertEqual(values.get('UZVOICE_API_KEY'),'uzvoice-private-test')
+            self.assertEqual(values['FACE_MIN_SAMPLES'],'4')
+            self.assertNotIn('YANDEX_API_KEY',values)
+            self.assertNotIn('DEEPSEEK_API_KEY',values)
+            plain_input.assert_not_called()
+            self.assertEqual(prompt.call_count,2)
+            self.assertNotIn('router-private-test',output.getvalue())
+
 
 class CloudSpeechTests(unittest.TestCase):
     def test_yandex_service_key_does_not_send_folder_id(self):
@@ -124,10 +161,62 @@ class CloudSpeechTests(unittest.TestCase):
 
 
 class DeepSeekTests(unittest.IsolatedAsyncioTestCase):
+    async def test_explicit_openai_selection_uses_its_own_key(self):
+        from agent.llm import OpenAIClient
+        with patch.dict(os.environ, {'UZMAX_OFFLINE':'0','ROBOT_BRAIN_URL':'',
+                'UZMAX_CLOUD_PROVIDER':'yandex-deepseek','LLM_PROVIDER':'openai',
+                'OPENAI_API_KEY':'test-openai','DEEPSEEK_API_KEY':'unused-deepseek'}):
+            llm=OpenAIClient()
+        try:
+            self.assertEqual(llm.provider,'openai')
+            self.assertEqual(llm.client.api_key,'test-openai')
+        finally:
+            await llm.aclose()
+
+    async def test_provider_error_log_redacts_configured_openrouter_key(self):
+        from agent.llm import safe_error
+        with patch.dict(os.environ, {'OPENROUTER_API_KEY':'test-private-router-key'}):
+            result=safe_error(RuntimeError('request failed with test-private-router-key'))
+        self.assertNotIn('test-private-router-key',result)
+        self.assertIn('request failed',result)
+
+    async def test_selected_openrouter_without_key_never_falls_back_to_deepseek(self):
+        from agent.llm import OpenAIClient
+        with patch.dict(os.environ, {'UZMAX_OFFLINE':'0','ROBOT_BRAIN_URL':'',
+                'UZMAX_CLOUD_PROVIDER':'yandex-deepseek','LLM_PROVIDER':'openrouter',
+                'OPENROUTER_API_KEY':'','DEEPSEEK_API_KEY':'unused-old-key'}):
+            llm=OpenAIClient()
+        try:
+            self.assertEqual(llm.provider,'openrouter')
+            self.assertIsNone(llm.client)
+            with self.assertRaisesRegex(RuntimeError,'OpenRouter'):
+                async for _ in llm.get_response_stream([{'role':'user','content':'Salom'}]):
+                    pass
+        finally:
+            await llm.aclose()
+
+    async def test_explicit_openrouter_selection_does_not_use_saved_deepseek_key(self):
+        from agent.llm import OpenAIClient
+        with patch.dict(os.environ, {'UZMAX_OFFLINE':'0','UZMAX_CLOUD_PROVIDER':'yandex-deepseek',
+                'ROBOT_BRAIN_URL':'','LLM_PROVIDER':'openrouter','OPENROUTER_API_KEY':'test-openrouter',
+                'OPENROUTER_MODEL':'openrouter/free','DEEPSEEK_API_KEY':'old-deepseek'}):
+            llm=OpenAIClient()
+        try:
+            self.assertEqual(llm.provider,'openrouter')
+            self.assertEqual(llm.model,'openrouter/free')
+            self.assertEqual(llm.client.api_key,'test-openrouter')
+            self.assertEqual(str(llm.client.base_url),'https://openrouter.ai/api/v1/')
+            options=llm._request_options()
+            self.assertLessEqual(options['max_tokens'],1024)
+            self.assertNotIn('thinking',options.get('extra_body',{}))
+            self.assertFalse(llm.yandex_available)
+        finally:
+            await llm.aclose()
+
     async def test_cloud_profile_uses_deepseek_without_other_cloud_fallbacks(self):
         from agent.llm import OpenAIClient
         with patch.dict(os.environ, {"UZMAX_OFFLINE": "0", "UZMAX_CLOUD_PROVIDER": "yandex-deepseek",
-                "ROBOT_BRAIN_URL": "", "DEEPSEEK_API_KEY": "test-deepseek", "YANDEX_API_KEY": "test-yandex",
+                "ROBOT_BRAIN_URL": "", "LLM_PROVIDER":"deepseek", "DEEPSEEK_API_KEY": "test-deepseek", "YANDEX_API_KEY": "test-yandex",
                 "YANDEX_CATALOG_ID": "folder", "OPENAI_API_KEY": "old-openai", "GEMINI_API_KEY": "old-gemini"}):
             llm = OpenAIClient()
         try:
@@ -149,7 +238,7 @@ class DeepSeekTests(unittest.IsolatedAsyncioTestCase):
     async def test_tool_rounds_use_non_thinking_and_keep_queue_results(self):
         from agent.llm import OpenAIClient
         with patch.dict(os.environ, {"UZMAX_OFFLINE": "0", "UZMAX_CLOUD_PROVIDER": "yandex-deepseek",
-                                    "ROBOT_BRAIN_URL": "", "DEEPSEEK_API_KEY": "test-deepseek"}):
+                                    "ROBOT_BRAIN_URL": "", "LLM_PROVIDER":"deepseek", "DEEPSEEK_API_KEY": "test-deepseek"}):
             llm = OpenAIClient()
         try:
             call = SimpleNamespace(id="queue-call", function=SimpleNamespace(name="join_queue", arguments='{"doctor_id":1}'))

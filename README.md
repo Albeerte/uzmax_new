@@ -1,6 +1,6 @@
 # UzMAX — Hospital Assistant Robot
 
-## Raspberry Pi 5 — Yandex STT/TTS + DeepSeek API
+## Raspberry Pi 5 — UzVoice/Fotima + OpenRouter yoki DeepSeek API
 
 **[API rejimini o‘rnatish va kalitlarni sozlash](docs/RPI5_CLOUD_UZ.md)**
 
@@ -12,12 +12,13 @@
 cd ~/robomed
 git pull --ff-only
 bash INSTALL_RPI5_CLOUD.sh
+if [ ! -f uzmax_server/.env ]; then cp deploy/cloud/cloud.example.env uzmax_server/.env; fi
 .venv/bin/python deploy/cloud/configure.py
 bash START_RPI5_CLOUD.sh --test-api
 bash START_RPI5_CLOUD.sh
 ```
 
-Internet orqali Yandex ovoz tanish/yaratish va DeepSeek suhbat modeli ishlaydi. Pi’da katta suhbat modellari yuklanmaydi; kamera, bemor ro‘yxati, navbat va ESP32 USB boshqaruvi saqlanadi. Ilova: **http://127.0.0.1:1324/**.
+Settings’da STT, TTS va LLM alohida tanlanadi. Tayyor namuna: **UzVoice STT + Fotima hamshira TTS + OpenRouter `openrouter/free`**. Yandex, DeepSeek va OpenAI ham tanlanadi. Pi’da katta suhbat modellari yuklanmaydi; kamera, bemor ro‘yxati, navbat va ESP32 USB boshqaruvi saqlanadi. Ilova: **http://127.0.0.1:1324/**.
 
 ## Raspberry Pi 5 — to‘liq lokal versiya
 

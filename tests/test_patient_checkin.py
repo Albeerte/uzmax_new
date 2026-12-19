@@ -107,18 +107,20 @@ class PatientCheckInTests(unittest.TestCase):
         self.assertTrue(spoken)
         self.assertIn('305-xona', reply)
 
-    def test_changed_deepseek_key_refreshes_open_chat_without_losing_history(self):
+    def test_changed_llm_key_and_provider_refresh_open_chat_without_losing_history(self):
         created, closed, histories = [], [], []
         class ConfiguredChat(OfflineChat):
             def __init__(self):
-                self.key=os.environ.get('DEEPSEEK_API_KEY')
+                self.provider=os.environ.get('LLM_PROVIDER')
+                self.key=os.environ.get('OPENROUTER_API_KEY') if self.provider=='openrouter' else os.environ.get('DEEPSEEK_API_KEY')
                 created.append(self.key)
             async def aclose(self):
                 closed.append(self.key)
             async def get_response_stream(self, messages, **kwargs):
                 histories.append([dict(message) for message in messages])
-                yield 'Birinchi javob.' if self.key=='test-old-key' else 'Yangi javob.'
-        with patch.dict(os.environ, {'DEEPSEEK_API_KEY':'test-old-key'}), \
+                yield ('Router javobi.' if self.provider=='openrouter' else
+                       'Birinchi javob.' if self.key=='test-old-key' else 'Yangi javob.')
+        with patch.dict(os.environ, {'LLM_PROVIDER':'deepseek','DEEPSEEK_API_KEY':'test-old-key'}), \
                 patch.object(server, 'OpenAIClient', ConfiguredChat), \
                 self.client.websocket_connect('/ws/chat') as ws:
             ws.send_json({'type':'set_settings','live_mode':True})
@@ -130,7 +132,12 @@ class PatientCheckInTests(unittest.TestCase):
             second, _=self.read_response(ws)
             self.assertEqual(second, 'Yangi javob.')
             self.assertIn('test-old-key', closed)
-        self.assertEqual(created, ['test-old-key','test-new-key'])
+            os.environ['LLM_PROVIDER']='openrouter'
+            os.environ['OPENROUTER_API_KEY']='test-router-key'
+            ws.send_json({'type':'text_message','text':'Yana bir misol ayting.'})
+            third, _=self.read_response(ws)
+            self.assertEqual(third, 'Router javobi.')
+        self.assertEqual(created, ['test-old-key','test-new-key','test-router-key'])
         self.assertTrue(any(message.get('content')=='Birinchi javob.' for message in histories[-1]))
 
     def test_deepseek_auth_and_balance_errors_are_visible_without_exposing_provider_details(self):

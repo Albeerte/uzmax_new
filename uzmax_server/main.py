@@ -80,7 +80,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from dotenv import load_dotenv
 
 from agent.local_config import offline_enabled, local_voice_enabled, model_root
-from agent.llm import OpenAIClient, safe_error, deepseek_service_issue
+from agent.llm import OpenAIClient, safe_error, cloud_service_issue
 from agent.face_encoder import FaceEncoder
 from agent.face_store import FaceVectorStore
 from agent.hand_serial import HandLink
@@ -439,6 +439,10 @@ SETTINGS_KEYS = [
     "YANDEX_API_KEY",
     "YANDEX_CATALOG_ID",
     "DEEPSEEK_API_KEY",
+    "LLM_PROVIDER",
+    "OPENROUTER_API_KEY",
+    "OPENROUTER_MODEL",
+    "OPENROUTER_BASE_URL",
     "DEEPSEEK_MODEL",
     "DEEPSEEK_BASE_URL",
     "OPENAI_API_KEY",
@@ -473,6 +477,9 @@ SETTINGS_KEYS = [
 ]
 
 SETTINGS_DEFAULTS = {
+    "LLM_PROVIDER": "deepseek",
+    "OPENROUTER_MODEL": "openrouter/free",
+    "OPENROUTER_BASE_URL": "https://openrouter.ai/api/v1",
     "DEEPSEEK_MODEL": "deepseek-flash",
     "DEEPSEEK_BASE_URL": "https://api.deepseek.com",
     "OPENAI_MODEL": "gpt-4o-mini",
@@ -1473,6 +1480,8 @@ async def save_settings(payload: dict):
     if tts_sample_rate not in (16000, 24000, 48000):
         return JSONResponse({"ok": False, "message": "YANDEX_TTS_SAMPLE_RATE must be 16000, 24000, or 48000"}, status_code=400)
 
+    if (values.get('LLM_PROVIDER') or 'deepseek').lower() not in {'deepseek','openrouter','openai'}:
+        return JSONResponse({'ok':False,'message':'LLM_PROVIDER: openrouter, deepseek yoki openai tanlang.'},status_code=400)
     if (values.get('TTS_PROVIDER') or 'yandex').lower() not in {'yandex','uzvoice'}:
         return JSONResponse({'ok':False,'message':'TTS_PROVIDER: yandex yoki uzvoice tanlang.'},status_code=400)
     if 'uzvoice' in (values.get('STT_PROVIDER','').lower(), values.get('TTS_PROVIDER','').lower()):
@@ -4395,7 +4404,7 @@ async def websocket_endpoint(websocket: WebSocket):
 
     def llm_configuration():
         return tuple(os.getenv(key, '') for key in SETTINGS_KEYS
-                     if key.startswith(('DEEPSEEK_', 'OPENAI_', 'GEMINI_')))
+                     if key=='LLM_PROVIDER' or key.startswith(('DEEPSEEK_', 'OPENROUTER_', 'OPENAI_', 'GEMINI_')))
 
     llm_configuration_used = llm_configuration()
 
@@ -4732,6 +4741,7 @@ async def websocket_endpoint(websocket: WebSocket):
             tts_session.feed(tts_readable_text(text, current_lang))
 
         await websocket.send_json({"type": "response_started", "response_id": generation,
+            "llm_provider": getattr(llm,'provider','none'),
             "tts_provider": 'local' if LOCAL_VOICE_MODE else 'uzvoice' if use_fotima else 'yandex',
             "tts_voice": 'fotima' if use_fotima else current_voice})
 
@@ -4922,7 +4932,8 @@ async def websocket_endpoint(websocket: WebSocket):
             raise
         except Exception as e:
             logger.error("LLM streaming error: %s", safe_error(e))
-            issue = deepseek_service_issue(e) if getattr(llm, 'provider', None)=='deepseek' else None
+            provider=getattr(llm,'provider',None)
+            issue = cloud_service_issue(e,provider) if provider in {'deepseek','openrouter','openai'} else None
             if issue:
                 await websocket.send_json({'type':'chat_error','response_id':generation,**issue})
                 error_text = {
