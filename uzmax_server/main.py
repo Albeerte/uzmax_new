@@ -568,7 +568,7 @@ SETTINGS_DEFAULTS = {
     "YANDEX_TTS_ROLE_UZ": "neutral",
     "YANDEX_TTS_SPEED": "1.1",
     "YANDEX_TTS_SAMPLE_RATE": "48000",
-    "STT_PROVIDER": "yandex",
+    "STT_PROVIDER": "yandex_stream",
 }
 
 
@@ -4357,7 +4357,7 @@ async def websocket_endpoint(websocket: WebSocket):
             partial_stt_task = None
 
         stt_partial_queue = asyncio.Queue()
-        provider = os.getenv("STT_PROVIDER", "yandex").lower()
+        provider = os.getenv("STT_PROVIDER", "yandex_stream").lower()
         if LOCAL_VOICE_MODE:
             stt_session = create_stt_session(recognizer, 16000, loop, stt_partial_queue, current_lang)
         elif provider in ("yandex_stream", "stream", "streaming", "partial"):

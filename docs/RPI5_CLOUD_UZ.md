@@ -2,6 +2,8 @@
 
 Bu rejimda mikrofon ovozi Yandex SpeechKit STT’ga yuboriladi. DeepSeek suhbat javobini tayyorlaydi, Yandex SpeechKit v3 esa uni ovozga aylantiradi. O‘zbekcha, ruscha va inglizcha tanlash saqlanadi. Kamera, yuz tanish, bemor ro‘yxati, navbat va ESP32 USB boshqaruvi Pi’da ishlaydi. Suhbat uchun internet va xizmatlarda ishlaydigan API kalitlari/balans kerak.
 
+Standart `STT_PROVIDER=yandex_stream`: SpeechKit v3 gap davomida oraliq matnni **STT Partial** paneliga yuboradi. `Jonli` belgisi gapirilayotganini, `Yakuniy` esa tanish tugaganini bildiradi. Yakuniy matn keyingi tinglash boshlanguncha panelda qoladi. Stream ishlamasa, qisqa audio REST tanish orqali yakuniy matn olishga uriniladi. Interrupt yoki yangi tinglash eski stream’ni bekor qiladi.
+
 ## Mavjud lokal o‘rnatishdan o‘tish
 
 Agar terminal hali Alloma yoki Qwen modelini yuklayotgan bo‘lsa, API rejimi uchun bu yuklashni `Ctrl+C` bilan to‘xtatishingiz mumkin. Model fayllari saqlanadi. Lokal ilova yoki `robomed-offline` servisi 1324 portni ishlatayotgan bo‘lsa, avval uni to‘xtating:

@@ -4,6 +4,7 @@ import grpc
 import logging
 import struct
 import time as _time
+import threading
 import requests
 import numpy as np
 import speech_recognition as sr
@@ -228,6 +229,13 @@ except Exception as _exc:
     stt_pb2_v2 = None
     stt_pb2_grpc_v2 = None
 
+try:
+    from yandex.cloud.ai.stt.v3 import stt_pb2 as stt_pb2_v3
+    from yandex.cloud.ai.stt.v3 import stt_service_pb2_grpc as stt_grpc_v3
+except ImportError:
+    stt_pb2_v3 = None
+    stt_grpc_v3 = None
+
 
 class YandexSpeechRecognizer:
     CHUNK_SIZE = 4096
@@ -238,6 +246,13 @@ class YandexSpeechRecognizer:
         self.iam_token = iam_token
         self.last_error = None
         self.stub = self._create_stub()
+        self.streaming_stub = self._create_streaming_stub()
+
+    def _create_streaming_stub(self):
+        if stt_grpc_v3 is None:
+            return None
+        channel = grpc.secure_channel('stt.api.cloud.yandex.net:443', grpc.ssl_channel_credentials())
+        return stt_grpc_v3.RecognizerStub(channel)
 
     def _create_stub(self):
         try:
@@ -388,55 +403,82 @@ class YandexSpeechRecognizer:
                 break
             yield stt_pb2_v2.StreamingRecognitionRequest(audio_content=chunk)
 
-    def recognize_streaming(self, sample_rate: int, chunk_queue: _queue.Queue, on_partial=None, language_code: str = 'ru-RU') -> str:
-        """Runs in thread. Streams raw int16 PCM chunks from queue to Yandex STT."""
+    def _generate_v3_requests(self, sample_rate, chunk_queue, language_code, cancelled):
+        pb = stt_pb2_v3
+        yield pb.StreamingRequest(session_options=pb.StreamingOptions(
+            recognition_model=pb.RecognitionModelOptions(
+                model='general',
+                audio_format=pb.AudioFormatOptions(raw_audio=pb.RawAudio(
+                    audio_encoding=pb.RawAudio.LINEAR16_PCM,
+                    sample_rate_hertz=sample_rate, audio_channel_count=1)),
+                language_restriction=pb.LanguageRestrictionOptions(
+                    restriction_type=pb.LanguageRestrictionOptions.WHITELIST,
+                    language_code=[language_code]),
+                audio_processing_type=pb.RecognitionModelOptions.REAL_TIME),
+            eou_classifier=pb.EouClassifierOptions(external_classifier=pb.ExternalEouClassifier())))
+        while not cancelled.is_set():
+            chunk = chunk_queue.get()
+            if chunk is None:
+                if not cancelled.is_set():
+                    yield pb.StreamingRequest(eou=pb.Eou())
+                return
+            if not cancelled.is_set() and chunk:
+                yield pb.StreamingRequest(chunk=pb.AudioChunk(data=chunk))
+
+    def recognize_streaming(self, sample_rate: int, chunk_queue: _queue.Queue, on_partial=None,
+                            language_code: str = 'ru-RU', cancel_event=None, on_call=None) -> str:
+        """SpeechKit v3 emits live partials; refinements replace their final segment."""
         self.last_error = None
-        if not self.stub:
-            self.last_error = "Yandex STT client is not initialized."
-            logging.error("Stub not initialized; cannot recognize.")
+        cancelled = cancel_event if cancel_event is not None else threading.Event()
+        if not self.streaming_stub:
+            self.last_error = "Yandex STT v3 SDK is unavailable. Run bash INSTALL_RPI5_CLOUD.sh."
             return ""
+        segments = []
+        first_partial = True
+        started = _time.perf_counter()
         try:
-            import time as _t
-            t_start = _t.perf_counter()
-            responses = self.stub.StreamingRecognize(
-                self._generate_streaming_requests(sample_rate, chunk_queue, language_code),
-                metadata=[('authorization', f'Api-Key {self.iam_token}')]
-            )
-            texts = []
-            first_partial_at = None
-            first_final_at = None
+            responses = self.streaming_stub.RecognizeStreaming(
+                self._generate_v3_requests(sample_rate, chunk_queue, language_code, cancelled),
+                metadata=[('authorization', f'Api-Key {self.iam_token}')],
+                timeout=float(os.getenv('STT_STREAM_TIMEOUT', '65')))
+            if on_call:
+                on_call(responses)
             for resp in responses:
-                for chunk in getattr(resp, 'chunks', []):
-                    if chunk.final:
-                        if first_final_at is None:
-                            first_final_at = _t.perf_counter() - t_start
-                        texts.extend([alt.text for alt in chunk.alternatives])
-                    elif on_partial:
-                        if first_partial_at is None:
-                            first_partial_at = _t.perf_counter() - t_start
-                            logging.info("[STT] first partial in %.2fs (rate=%d, lang=%s)",
-                                         first_partial_at, sample_rate, language_code)
-                        for alt in chunk.alternatives:
-                            if alt.text:
-                                on_partial(alt.text)
-            total = _t.perf_counter() - t_start
-            logging.info("[STT] done in %.2fs (first_final=%s) text=%r",
-                         total,
-                         f"{first_final_at:.2f}s" if first_final_at is not None else "—",
-                         (' '.join(texts).strip())[:80])
-            return ' '.join(texts).strip()
+                if cancelled.is_set():
+                    break
+                event = resp.WhichOneof('Event')
+                if event not in {'partial', 'final', 'final_refinement'}:
+                    continue
+                update = resp.final_refinement.normalized_text if event == 'final_refinement' else getattr(resp, event)
+                text = update.alternatives[0].text.strip() if update.alternatives else ''
+                if not text:
+                    continue
+                if event == 'final':
+                    segments.append(text)
+                elif event == 'final_refinement':
+                    index = resp.final_refinement.final_index
+                    if index < len(segments):
+                        segments[index] = text
+                preview = ' '.join([*segments, text] if event == 'partial' else segments).strip()
+                if preview and on_partial:
+                    if first_partial:
+                        logging.info('[STT v3] first live text in %.2fs (lang=%s)', _time.perf_counter() - started, language_code)
+                        first_partial = False
+                    on_partial(preview)
+            return ' '.join(segments).strip()
         except grpc.RpcError as e:
-            if "you should send at least one audio fragment" in e.details():
-                # Ignore this specific error, it just means the stream was closed before audio arrived.
-                pass
-            else:
+            if not cancelled.is_set():
                 self.last_error = f"{e.code().name}: {e.details()}"
-                logging.error(f"gRPC streaming error: {e.code()} — {e.details()}")
+                logging.warning('[STT v3] %s', self.last_error)
             return ""
         except Exception as e:
-            self.last_error = str(e)
-            logging.error(f"Unexpected error in recognize_streaming: {e}")
+            if not cancelled.is_set():
+                self.last_error = str(e)
+                logging.warning('[STT v3] %s', e)
             return ""
+        finally:
+            # Release a request generator waiting for microphone data on RPC failure.
+            chunk_queue.put(None)
 
     def transcribe(self, filepath: str) -> str:
         """
@@ -492,6 +534,11 @@ class SttStreamingSession:
         self._fed_audio = False
         self._started = False
         self._last_partial = ""
+        self._cancelled = threading.Event()
+        self._closed = False
+        self._rpc = None
+        self._pcm = bytearray()
+        self._all_audio_buffered = True
 
     # Max seconds to wait after end-of-speech for Yandex's result (S2). Tuned for
     # this network where Yandex's first result can lag 5-9s on a degraded link:
@@ -517,7 +564,9 @@ class SttStreamingSession:
                 self._sr,
                 self._chunks,
                 self._on_partial,
-                self._lang
+                self._lang,
+                self._cancelled,
+                self._set_rpc,
             )
         )
         # If finish() returns early on timeout, this task is orphaned; consume its
@@ -525,12 +574,35 @@ class SttStreamingSession:
         self._task.add_done_callback(lambda t: t.cancelled() or t.exception())
 
     def _on_partial(self, text: str):
-        if text and text.strip():
-            self._last_partial = text   # S3: keep latest partial as fallback final
-        asyncio.run_coroutine_threadsafe(self._partial_queue.put(text), self._loop)
+        if self._closed or self._cancelled.is_set() or not text or not text.strip() or text == self._last_partial:
+            return
+        self._last_partial = text
+        def publish():
+            if not self._closed and not self._cancelled.is_set():
+                self._partial_queue.put_nowait(text)
+        if not self._loop.is_closed():
+            self._loop.call_soon_threadsafe(publish)
+
+    def _set_rpc(self, call):
+        self._rpc = call
+        if self._cancelled.is_set():
+            call.cancel()
+
+    def cancel(self):
+        self._closed = True
+        self._cancelled.set()
+        self._chunks.put(None)
+        if self._rpc is not None:
+            self._rpc.cancel()
 
     def feed(self, pcm_bytes: bytes):
         """Push a raw int16 PCM chunk into the stream (opening it on first chunk)."""
+        if not pcm_bytes or self._closed or self._cancelled.is_set():
+            return
+        if len(self._pcm) + len(pcm_bytes) <= self._sr * 2 * YandexSttSession.MAX_SECONDS:
+            self._pcm.extend(pcm_bytes)
+        else:
+            self._all_audio_buffered = False
         self._fed_audio = True
         self._ensure_stream()
         self._chunks.put(pcm_bytes)
@@ -539,6 +611,8 @@ class SttStreamingSession:
         """Signal end-of-stream and await the final transcription, bounded by
         FINAL_TIMEOUT_S. On timeout return the latest partial so a slow/never-arriving
         final does not block the turn for 20-30s (S2/S3)."""
+        if self._cancelled.is_set():
+            return ""
         if not self._fed_audio or not self._task:
             # No audio was sent — nothing to recognise. Drain so the thread (if any)
             # exits without a gRPC INVALID_ARGUMENT.
@@ -554,13 +628,23 @@ class SttStreamingSession:
         # If partials already arrived (Yandex is responding), only a short wait for
         # the final is needed; otherwise allow longer for a slow first result.
         timeout = self.FINAL_TIMEOUT_WITH_PARTIAL_S if self._last_partial else self.FINAL_TIMEOUT_S
+        final = ''
         try:
             final = await asyncio.wait_for(asyncio.shield(self._task), timeout=timeout)
-            return (final or self._last_partial).strip()
         except asyncio.TimeoutError:
-            logging.info("[STT] final timed out after %.1fs; using last partial %r",
-                         timeout, self._last_partial[:60])
-            return self._last_partial.strip()
+            logging.warning('[STT v3] final timed out after %.1fs', timeout)
+            if self._rpc is not None:
+                self._rpc.cancel()
         except Exception as exc:
             logging.warning("[STT] finish error: %s", exc)
-            return self._last_partial.strip()
+        finally:
+            self._closed = True
+        if self._cancelled.is_set():
+            return ''
+        if not final and self._pcm and self._all_audio_buffered:
+            try:
+                final = await asyncio.wait_for(asyncio.to_thread(
+                    self._rec.recognize_short, bytes(self._pcm), self._sr, self._lang), timeout=16)
+            except Exception as exc:
+                logging.warning('[STT] final REST fallback failed: %s', exc)
+        return '' if self._cancelled.is_set() else (final or self._last_partial).strip()

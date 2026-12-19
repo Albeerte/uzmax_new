@@ -91,6 +91,21 @@ test('a reconnected chat receives fresh face identity and an absent face clears 
   assert.equal(session.sent.at(-1).type, 'person_left');
 });
 
+test('live STT updates stay visible after final and reset on the next turn', async () => {
+  const session = faceSession();
+  session.context.micState = () => {};
+  await session.run(`ws.onmessage({data: JSON.stringify({type:'stt_ready'})})`);
+  assert.equal(session.elements.get('stt-status').textContent, 'Tinglanyapti');
+  await session.run(`ws.onmessage({data: JSON.stringify({type:'stt_partial',text:'Assalomu'})})`);
+  assert.equal(session.elements.get('stt-partial').textContent, 'Assalomu');
+  assert.equal(session.elements.get('stt-status').textContent, 'Jonli');
+  await session.run(`ws.onmessage({data: JSON.stringify({type:'stt_final',text:'Assalomu alaykum.'})})`);
+  assert.equal(session.elements.get('stt-partial').textContent, 'Assalomu alaykum.');
+  assert.equal(session.elements.get('stt-status').textContent, 'Yakuniy');
+  await session.run(`ws.onmessage({data: JSON.stringify({type:'stt_ready'})})`);
+  assert.equal(session.elements.get('stt-partial').textContent, 'Tinglanyapti...');
+});
+
 function cameraSession() {
   const session = faceSession();
   const timers = [];

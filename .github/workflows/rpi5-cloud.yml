@@ -1,9 +1,9 @@
 name: Raspberry Pi Yandex and DeepSeek API voice
 on:
   push:
-    paths: ['deploy/cloud/**', '*RPI5_CLOUD.sh', 'uzmax_server/agent/llm.py', 'uzmax_server/agent/speech_to_text.py', 'uzmax_server/agent/text_to_speech.py', 'uzmax_server/main.py', 'tests/test_cloud_voice.py', '.github/workflows/rpi5-cloud.yml']
+    paths: ['deploy/cloud/**', '*RPI5_CLOUD.sh', 'uzmax_server/agent/llm.py', 'uzmax_server/agent/speech_to_text.py', 'uzmax_server/agent/text_to_speech.py', 'uzmax_server/main.py', 'tests/test_cloud_voice.py', 'tests/test_stt_streaming.py', '.github/workflows/rpi5-cloud.yml']
   pull_request:
-    paths: ['deploy/cloud/**', '*RPI5_CLOUD.sh', 'uzmax_server/agent/llm.py', 'uzmax_server/agent/speech_to_text.py', 'uzmax_server/agent/text_to_speech.py', 'uzmax_server/main.py', 'tests/test_cloud_voice.py', '.github/workflows/rpi5-cloud.yml']
+    paths: ['deploy/cloud/**', '*RPI5_CLOUD.sh', 'uzmax_server/agent/llm.py', 'uzmax_server/agent/speech_to_text.py', 'uzmax_server/agent/text_to_speech.py', 'uzmax_server/main.py', 'tests/test_cloud_voice.py', 'tests/test_stt_streaming.py', '.github/workflows/rpi5-cloud.yml']
 jobs:
   cloud-arm64:
     runs-on: ubuntu-24.04-arm
@@ -29,4 +29,5 @@ jobs:
           bash -n START_RPI5_CLOUD.sh
           bash -n deploy/cloud/install.sh
           .venv/bin/python -m unittest discover -s tests -p test_cloud_voice.py
+          .venv/bin/python -m unittest discover -s tests -p test_stt_streaming.py
           YANDEX_API_KEY=test-yandex DEEPSEEK_API_KEY=test-deepseek bash START_RPI5_CLOUD.sh --check

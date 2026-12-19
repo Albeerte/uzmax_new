@@ -34,7 +34,7 @@ class CloudLaunchTests(unittest.TestCase):
                 env = module.build_environment(root)
             self.assertEqual(env["UZMAX_OFFLINE"], "0")
             self.assertEqual(env["UZMAX_VOICE_BACKEND"], "cloud")
-            self.assertEqual(env["STT_PROVIDER"], "yandex")
+            self.assertEqual(env["STT_PROVIDER"], "yandex_stream")
             self.assertEqual(env["UZMAX_CLOUD_PROVIDER"], "yandex-deepseek")
             self.assertEqual(env["UZMAX_PORT"], "1324")
             self.assertEqual(env["ROBOT_BRAIN_URL"], "")

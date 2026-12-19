@@ -863,7 +863,7 @@
     <!-- RIGHT: Partial outputs -->
     <div class="col" data-medical-pane="vitals">
       <div class="card transcript-card">
-        <div class="card-head"><span class="card-title">📝 STT Partial</span></div>
+        <div class="card-head"><span class="card-title">📝 STT Partial</span><span class="badge b-muted" id="stt-status">Tayyor</span></div>
         <div id="stt-partial" style="padding:12px 14px;min-height:56px;font-size:.86rem;color:var(--muted);font-style:italic;">—</div>
       </div>
       <div class="card patient-vitals-card">
@@ -2095,7 +2095,7 @@ function buildSettingsUI(){
             ${fieldHtml('YANDEX_TTS_ROLE_UZ','Yandex Uzbek voice role','neutral')}
             ${fieldHtml('YANDEX_TTS_SPEED','Yandex TTS speed','1.1')}
             ${fieldHtml('YANDEX_TTS_SAMPLE_RATE','Yandex TTS sample rate','48000')}
-            ${fieldHtml('STT_PROVIDER','Speech-to-text provider','yandex')}
+            ${fieldHtml('STT_PROVIDER','Speech-to-text provider','yandex_stream')}
             ${fieldHtml('ARDUINO_CLI_PATH','Arduino CLI path','C:\\\\Program Files\\\\Arduino IDE\\\\resources\\\\app\\\\lib\\\\backend\\\\resources\\\\arduino-cli.exe')}
             ${fieldHtml('ESP32_FQBN','ESP32 board FQBN','esp32:esp32:esp32')}
           </div>
@@ -2367,19 +2367,19 @@ function wsInit() {
         if (document.getElementById('page-doctors')?.classList.contains('active')) loadDoctorsQueue(true);
         break;
       case 'stt_partial':
-        document.getElementById('stt-partial').textContent = m.text;
+        setSttPreview(m.text, 'partial');
         break;
       case 'stt_ready':
         sttReady = true;
-        document.getElementById('stt-partial').textContent = 'Tinglanyapti...';
+        setSttPreview('Tinglanyapti...', 'listening');
         micState('listening');
         break;
       case 'stt_final':
         chatMsg('user', m.text);
-        document.getElementById('stt-partial').textContent = '—';
+        setSttPreview(m.text, 'final');
         break;
       case 'stt_empty':
-        document.getElementById('stt-partial').textContent = '—';
+        setSttPreview('Nutq aniqlanmadi. Qayta gapiring.', 'empty');
         micState('idle');
         pendingAutoListen = !!liveMode;
         maybeAutoListen();
@@ -2451,6 +2451,19 @@ function wsInit() {
         break;
     }
   };
+}
+
+function setSttPreview(text, state) {
+  const panel = document.getElementById('stt-partial');
+  const badge = document.getElementById('stt-status');
+  if (panel) {
+    panel.textContent = text || '—';
+    panel.scrollTop = panel.scrollHeight;
+  }
+  if (badge) {
+    badge.textContent = {listening:'Tinglanyapti', partial:'Jonli', final:'Yakuniy', empty:'Qayta gapiring'}[state] || 'Tayyor';
+    badge.className = 'badge ' + (state === 'partial' ? 'b-green' : state === 'final' ? 'b-blue' : 'b-muted');
+  }
 }
 
 function setWS(on) {

@@ -18,7 +18,7 @@ def build_environment(root=ROOT, port=1324):
     env.update({key: value for key, value in dotenv_values(root / "uzmax_server/.env", encoding="utf-8-sig").items()
                 if value is not None})
     env.update(UZMAX_OFFLINE="0", UZMAX_VOICE_BACKEND="cloud", UZMAX_CLOUD_PROVIDER="yandex-deepseek",
-               STT_PROVIDER="yandex", ROBOT_BRAIN_URL="", UZMAX_HOST="127.0.0.1", UZMAX_PORT=str(port))
+               STT_PROVIDER="yandex_stream", ROBOT_BRAIN_URL="", UZMAX_HOST="127.0.0.1", UZMAX_PORT=str(port))
     defaults = {"DEEPSEEK_MODEL": "deepseek-flash", "DEEPSEEK_BASE_URL": "https://api.deepseek.com",
                 "DEEPSEEK_TIMEOUT": "30", "DEEPSEEK_MAX_TOKENS": "512", "YANDEX_TTS_VOICE": "yulduz",
                 "YANDEX_TTS_VOICE_UZ": "yulduz", "YANDEX_TTS_VOICE_RU": "yulduz_ru",
