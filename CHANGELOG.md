@@ -1,5 +1,14 @@
 # RoboMed changes
 
+## v2026.12.19.10 — 2026-12-19
+
+- Added the reported headache/medicine transcript as a regression scenario. A general “which medicine?” question keeps the headache context instead of switching to the generic registry message.
+- Recognize reported relative onset such as morning/yesterday separately from numeric duration; do not ask the onset question again after it was supplied.
+- Unrecognized names such as the supplied “Prostomol” remain unverified. Ask for the exact package name or active ingredient; do not autocorrect to another medicine or endorse it. A subsequent dose question retains clarification.
+- Keep onset and unverified-name state available to RAG, preserve emergency precedence and leave the patient's existing queue unchanged.
+- Added tests for the original chat, TTS text, known-name clarification, relative onset, emergency precedence and non-medicine drink requests.
+- All 145 Python tests passed. The three-step scenario returned Fotima audio without provider errors; physical microphone/speaker playback was not part of that test.
+
 ## v2026.12.19.9 — 2026-12-19
 
 - Added conditional local RAG: lexical/BM25 ranking of current hospital rules, public doctor data, map-derived directions and source-linked medical reference cards. No embedding downloads or new service dependencies.

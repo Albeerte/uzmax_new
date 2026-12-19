@@ -53,6 +53,53 @@ def duration_text(duration,lang):
                        'year':'yildan beri','hour':'soatdan beri','minute':'daqiqadan beri'}[unit]
 
 
+ONSET_LABELS={
+    'yesterday_morning':('kecha ertalabdan','since yesterday morning','со вчерашнего утра'),
+    'today_morning':('bugun ertalabdan','since this morning','с сегодняшнего утра'),
+    'morning':('ertalabdan','since the morning','с утра'),
+    'yesterday':('kechadan','since yesterday','со вчерашнего дня'),
+    'afternoon':('tushdan','since the afternoon','с дневного времени'),
+    'evening':('kechqurundan','since the evening','с вечера'),
+}
+
+
+def reported_onset(text):
+    q=clean(text)
+    patterns=[('yesterday_morning',r'\bkecha\s+ertalab(?:dan)?\b|since yesterday morning|со вчерашнего утра'),
+              ('today_morning',r'\bbugun\s+ertalab(?:dan)?\b|since this morning|с сегодняшнего утра'),
+              ('morning',r'\bertalabdan\b|since the morning|с утра'),
+              ('yesterday',r'\bkechadan\b|since yesterday|со вчерашнего дня'),
+              ('afternoon',r'\btushdan\b|since the afternoon'),
+              ('evening',r'\bkechqurundan\b|since the evening|с вечера')]
+    return next((key for key,pattern in patterns if re.search(pattern,q)),None)
+
+
+def headache_timing(state,lang):
+    if state.get('duration'):
+        return duration_text(state['duration'],lang)
+    labels=ONSET_LABELS.get(state.get('onset'))
+    return labels[{'uz-UZ':0,'en-US':1,'ru-RU':2}.get(lang,0)] if labels else None
+
+
+def remember_headache(text,context):
+    state=context.setdefault('headache',{})
+    duration=reported_duration(text)
+    onset=reported_onset(text)
+    if duration:
+        state['duration']=duration
+        state.pop('onset',None)
+    elif onset:
+        state['onset']=onset
+        state.pop('duration',None)
+    return state
+
+
+def unverified_medicine_name(text):
+    match=re.search(r'(?<!\w)([\w-]{3,40})\s+(?:ichmoqchi\w*|ichsam\b|ichay\b|qabul qilmoqchi\w*)',clean(text))
+    ignored={'men','endi','bugun','ozim','uni','buni','shuni','qanday','dori','dorini','tabletka','tabletkani','suv','sut'}
+    return match[1] if match and match[1] not in ignored else None
+
+
 class HospitalKnowledge:
     def __init__(self, config_path=None):
         self.path = Path(config_path or CONFIG_DIR/'hospital.json')
@@ -275,18 +322,15 @@ class HospitalKnowledge:
     def headache_response(self, text, context, doctor, lang, prefix):
         context.pop('rag_last_ids',None)
         context['last_reference']='aid:headache'
-        state=context.setdefault('headache',{})
-        duration=reported_duration(text,lang)
-        if duration:
-            state['duration']=duration
-        known=duration_text(state['duration'],lang) if state.get('duration') else None
+        state=remember_headache(text,context)
+        known=headache_timing(state,lang)
         onset_needed=not known and not state.get('onset_asked')
         state['onset_asked']=True
         offer_queue=not onset_needed and bool(state.get('followup_asked'))
         context['doctor_id']=doctor['id']
         context['offered_queue']=offer_queue
         location={
-            'uz-UZ':f'Dastlabki ko‘rik uchun {doctor["specialty"]}: {doctor["name"]}, {doctor["floor"]}-qavat, {doctor["room"]}.',
+            'uz-UZ':f'Dastlabki ko‘rik uchun '+(f'{doctor["specialty"]}: ' if doctor['id']!=1 else '')+f'{doctor["name"]}, {doctor["floor"]}-qavat, {doctor["room"]}.',
             'en-US':f'For an assessment, see {doctor["name"]}, floor {doctor["floor"]}, room {doctor["room"]}.',
             'ru-RU':f'Для осмотра: {doctor["name"]}, этаж {doctor["floor"]}, кабинет {doctor["room"]}.',
         }[lang]
@@ -343,8 +387,50 @@ class HospitalKnowledge:
             return answer
         medicine=next((item for item in self.medical['medicines'] if any(
             re.search(r'(?<!\w)'+re.escape(clean(alias))+r'(?:ni|ning|ga|dan|lar)?(?!\w)',q) for alias in item['aliases'])),None)
+        headache_query=has(q,('boshim og','bosh og','headache','головная боль')) or bool(
+            re.search(r'(?<!\w)bosh(?:im|ingiz|i)?\s+(?:\w+\s+){0,4}ogri',q))
+        unknown_name=None if medicine else unverified_medicine_name(q)
+        dose_request=has(q,('doza','nechta tabletka','qancha ich','necha mahal','qanday ich','dosage','dose','доза'))
+        pending_dose=not medicine and not unknown_name and context.get('pending_medicine') and dose_request
+        if pending_dose:
+            unknown_name=context['pending_medicine']
+        if unknown_name:
+            timing=None
+            if headache_query or context.get('headache'):
+                timing=headache_timing(remember_headache(q,context),lang)
+                context['last_reference']='aid:headache'
+                context.pop('rag_last_ids',None)
+            context['pending_medicine']=unknown_name
+            if lang=='en-US':
+                reply=(f'I understand the headache has been present {timing}. ' if timing else '')+f'I could not reliably identify “{unknown_name}”. What is the exact name or active ingredient on its package?'
+            elif lang=='ru-RU':
+                reply=(f'Понимаю, головная боль началась {timing}. ' if timing else '')+f'Не удалось надёжно определить препарат «{unknown_name}». Какое точное название или действующее вещество указано на упаковке?'
+            else:
+                reply=(f'Bosh og‘rig‘i {timing} boshlanganini tushundim. ' if timing else '')+f'“{unknown_name.capitalize()}” nomidagi dorini ishonchli aniqlay olmadim; bosh og‘rig‘iga yordam berishini tasdiqlay olmayman. Qutisidagi aniq nomi yoki faol moddasini ayta olasizmi?'
+            if pending_dose:
+                reply={
+                    'uz-UZ':'Dori hali aniqlanmagan, shuning uchun dozasini ayta olmayman. Qutidagi aniq nomi yoki faol moddasini ayting.',
+                    'en-US':'The medicine is not identified, so I cannot give a dose. Please read the exact name or active ingredient from the package.',
+                    'ru-RU':'Препарат ещё не определён, поэтому дозу назвать нельзя. Прочитайте точное название или действующее вещество с упаковки.',
+                }[lang]
+            answer=result('medicine_clarification',reply,medicine=None)
+            answer['sources']=self.sources(['uz_registry','uz_rx'])
+            return answer
+        choosing_medicine=has(q,('qanday dori','qaysi dori','dori ich','nima ich','what medicine','какое лекарство'))
+        if not medicine and choosing_medicine and (headache_query or context.get('headache')):
+            answer=self.headache_response(q,context,doctor,lang,prefix)
+            notice={
+                'uz-UZ':'Bosh og‘rig‘ida dori tanlash uchun yosh, allergiya va boshqa dorilarni farmatsevt yoki shifokor bilan hisobga olish kerak. ',
+                'en-US':'For headache medicines, a pharmacist or clinician needs to consider age, allergies and other medicines. ',
+                'ru-RU':'При выборе лекарства от головной боли врач или фармацевт должен учитывать возраст, аллергию и другие препараты. ',
+            }[lang]
+            answer['reply']=notice+answer['reply']
+            return answer
         if medicine or has(q,('dori','dorilar','zararsiz','medicine','medication','лекарств')):
             if medicine:
+                if headache_query or context.get('headache'):
+                    remember_headache(q,context)
+                context.pop('pending_medicine',None)
                 context.pop('rag_last_ids',None)
                 context['last_reference']='medicine:'+medicine['id']
                 reply=medicine['name']+': '+medicine['summary']+' '+medicine['warnings'][0]+' Yosh, allergiya va boshqa dorilarni hisobga olib, farmatsevt yoki shifokor bilan aniqlashtiring.'
@@ -411,7 +497,7 @@ class HospitalKnowledge:
             return result('booking_request','',doctor=doctor,route=self.route(doctor['id'],lang=lang),action='book')
         doctor_question=has(q,('doktor','shifokor','terapevt','qabul','doctor','physician','врач'))
         duration_reply=(context.get('headache') and not first_aid and
-                        reported_duration(q,lang) and not self.choose_doctor(q,{},fallback=False))
+                        (reported_duration(q,lang) or reported_onset(q)) and not self.choose_doctor(q,{},fallback=False))
         if (first_aid and first_aid['id']=='headache') or duration_reply:
             return self.headache_response(q,context,doctor,lang,prefix)
         known_symptom=first_aid is not None or any(matches_term(q,keyword) for doctor in self.config['doctors'] if doctor['id']!=1 for keyword in doctor.get('keywords',[]))

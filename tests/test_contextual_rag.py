@@ -93,3 +93,9 @@ class ContextualRagTests(unittest.TestCase):
         self.assertLessEqual(len(result['prompt']),6500)
         self.assertTrue(all(hit['id']!='rule:consent' for hit in result['hits']))
         self.assertTrue(all(source['id']!='rule:consent' for source in result['sources']))
+
+    def test_headache_onset_is_included_as_reported_context_without_guessing_drug(self):
+        result=self.rag.retrieve('Bosh og‘rig‘i haqida tushuntir',{'headache':{'onset':'morning'},'pending_medicine':'prostomol'})
+        self.assertTrue(result['used'])
+        self.assertIn('"reported_onset": "morning"',result['prompt'])
+        self.assertIn('"unverified_medicine": "prostomol"',result['prompt'])

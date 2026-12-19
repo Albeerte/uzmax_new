@@ -40,6 +40,8 @@ Tibbiy ma’lumotnoma `clinician_reviewed:false` holatida. RAG bu ma’lumotni k
 
 Natijalar modelga JSON ma’lumot sifatida uzatiladi; matn ichidagi buyruqlarni bajarmaslik alohida ko‘rsatiladi. Bu barcha prompt-injection holatlariga kafolat emas. UI manba matnini HTML sifatida bajarmaydi.
 
+Boshlanish vaqti (“ertalabdan”, “kechadan”) raqamli davomiylikdan alohida saqlanadi. Tasdiqlanmagan dori nomi RAG’da ham `unverified_medicine` sifatida beriladi: boshqa preparatga taxmin bilan almashtirilmaydi. [Bosh og‘rig‘i va dori savoli misoli](MEDICINE_CHAT_LOGIC_UZ.md).
+
 ## Yangilash va tekshirish
 
 ```bash

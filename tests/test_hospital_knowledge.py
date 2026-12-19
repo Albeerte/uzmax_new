@@ -56,6 +56,73 @@ class HospitalKnowledgeTests(unittest.TestCase):
         self.assertNotRegex(second['reply'],r'\d+\s*(mg|tabletka)')
         self.assertTrue(second['sources'])
 
+    def test_headache_medication_question_keeps_complaint_instead_of_generic_registry_reply(self):
+        answer=self.kb.respond("Meni boshim og'riyapti, nima qilsam bo'ladi, qanday dori ichay.",self.context)
+        self.assertIn('headache',self.context)
+        self.assertNotIn('Dori nomini ayting',answer['reply'])
+        self.assertNotIn('Hamma uchun mutlaqo',answer['reply'])
+        self.assertIn('qachondan',answer['reply'].lower())
+        self.assertNotRegex(answer['reply'],r'\d+\s*(mg|tabletka)')
+        self.assertNotEqual(answer.get('action'),'book')
+
+    def test_unknown_medicine_name_and_morning_onset_are_clarified_without_guessing(self):
+        self.kb.respond("Meni boshim og'riyapti, nima qilsam bo'ladi, qanday dori ichay.",self.context)
+        text="Prostomol ichmoqchiman, nima deb o'ylaysan? Yordam beradimi? Boshim og'rishiga. Ertalabdan boshlandi."
+        answer=self.kb.respond(text,self.context)
+        self.assertEqual(answer['intent'],'medicine_clarification')
+        self.assertIn('ertalab',answer['reply'].lower())
+        self.assertNotIn('qachondan',answer['reply'].lower())
+        self.assertIn('faol modda',answer['reply'].lower())
+        self.assertIn('prostomol',answer['reply'].lower())
+        self.assertNotIn('paratsetamol',answer['reply'].lower())
+        self.assertNotIn('prostata',answer['reply'].lower())
+        self.assertIsNone(answer.get('medicine'))
+        self.assertIn('onset',self.context['headache'])
+        self.assertNotEqual(answer.get('action'),'book')
+
+    def test_relative_onset_in_complaint_is_not_asked_again(self):
+        for onset in ('ertalabdan','kechadan','kecha ertalabdan','bugun tushdan'):
+            with self.subTest(onset=onset):
+                context={}
+                answer=self.kb.respond(f'Boshim {onset} beri ogriyapti',context)
+                self.assertNotIn('qachondan',answer['reply'].lower())
+                self.assertIn('onset',context['headache'])
+
+    def test_medicine_clarification_preserves_onset_and_accepts_only_known_active_name(self):
+        self.kb.respond('Boshim ogriyapti, qanday dori ichay?',self.context)
+        self.kb.respond('Prostomol ichmoqchiman. Ertalabdan boshlandi.',self.context)
+        answer=self.kb.respond('Paratsetamol ekan',self.context)
+        self.assertEqual(answer['medicine']['id'],'paracetamol')
+        self.assertNotIn('pending_medicine',self.context)
+        self.assertEqual(self.context['headache']['onset'],'morning')
+        self.assertNotIn('qachondan',answer['reply'].lower())
+        self.assertNotRegex(answer['reply'],r'\d+\s*(mg|tabletka)')
+
+    def test_short_morning_answer_has_no_new_duration_question(self):
+        self.kb.respond('Boshim ogriyapti',self.context)
+        answer=self.kb.respond('Ertalabdan boshlandi',self.context)
+        self.assertIn('ertalab',answer['reply'].lower())
+        self.assertNotIn('qachondan',answer['reply'].lower())
+
+    def test_medicine_and_onset_do_not_override_emergency_signs(self):
+        answer=self.kb.respond('Prostomol ichmoqchiman. Boshim ertalabdan ogriyapti, korishim yoqoldi',self.context)
+        self.assertEqual(answer['intent'],'emergency')
+        self.assertIn('103',answer['reply'])
+        self.assertNotEqual(answer.get('action'),'book')
+
+    def test_plain_drink_request_is_not_guessed_to_be_a_medicine(self):
+        answer=self.kb.respond('Suv ichmoqchiman',{})
+        self.assertIsNone(answer)
+
+    def test_unidentified_drug_dose_question_stays_in_clarification(self):
+        first=self.kb.respond('Prostomol ichmoqchiman. Ertalabdan boshim ogriyapti',self.context)
+        answer=self.kb.respond('Dozasi qancha, necha mahal ichaman?',self.context)
+        self.assertIsNotNone(answer)
+        self.assertEqual(answer['intent'],'medicine_clarification')
+        self.assertIn('faol modda',answer['reply'].lower())
+        self.assertNotEqual(first['reply'],answer['reply'])
+        self.assertNotRegex(answer['reply'],r'\d+\s*(mg|tabletka|mahal)')
+
     def test_short_or_spoken_duration_answers_keep_the_headache_context(self):
         for phrase in ('14 kundan beri',"o'n to'rt kundan beri",'ikki haftadan beri'):
             with self.subTest(phrase=phrase):

@@ -207,6 +207,28 @@ class PatientCheckInTests(unittest.TestCase):
         self.assertTrue(guidance['sources'])
         self.assertEqual(server.load_doctor_queue(),[])
 
+    def test_medication_and_morning_onset_transcript_reaches_tts_without_resetting_queue(self):
+        with patch.object(SilentTTS,'feed') as spoken, self.client.websocket_connect('/ws/chat') as ws:
+            ws.send_json({'type':'set_settings','live_mode':True})
+            ws.send_json({'type':'face_identity','person':self.person})
+            self.read_response(ws)
+            before=server.load_doctor_queue()
+            ws.send_json({'type':'text_message','text':"Meni boshim og'riyapti, nima qilsam bo'ladi, qanday dori ichay."})
+            first,_=self.read_response(ws)
+            self.assertNotIn('Hamma uchun mutlaqo',first)
+            spoken.reset_mock()
+            ws.send_json({'type':'text_message','text':"Prostomol ichmoqchiman, nima deb o'ylaysan? Yordam beradimi? Boshim og'rishiga. Ertalabdan boshlandi."})
+            second,events=self.read_response(ws)
+        self.assertIn('ertalab',second.lower())
+        self.assertIn('faol modda',second.lower())
+        self.assertNotIn('qachondan',second.lower())
+        self.assertNotIn('paratsetamol',second.lower())
+        self.assertTrue(spoken.called)
+        self.assertTrue(all('qachondan' not in call.args[0].lower() for call in spoken.call_args_list))
+        guidance=next(event['guidance'] for event in events if event['type']=='hospital_guidance')
+        self.assertEqual(guidance['intent'],'medicine_clarification')
+        self.assertEqual(server.load_doctor_queue(),before)
+
     def test_conditional_rag_reaches_llm_for_consent_without_full_directory(self):
         requests=[]
         class GroundedChat(OfflineChat):
