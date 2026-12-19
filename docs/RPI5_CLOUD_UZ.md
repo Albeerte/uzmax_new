@@ -34,6 +34,8 @@ Yandex va DeepSeek kalitlarini kiritishda belgilar ekranga chiqmaydi — bu odat
 
 ## Tekshirish va ishga tushirish
 
+Yangi shifoxona xaritasi, shifokorlar, navbat savollari va rasmiy dori qidiruvi uchun [shifoxona yo‘riqchisi](HOSPITAL_GUIDE_UZ.md) ga qarang. Telefonlar va xona yo‘llari dastlab namunaviy: ularni lokal Sozlash bo‘limida haqiqiy ma’lumotga moslang.
+
 ```bash
 # Kalit borligi va paketlarni tekshirish; API chaqirmaydi:
 bash START_RPI5_CLOUD.sh --check

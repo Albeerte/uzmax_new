@@ -85,7 +85,7 @@ class PatientCheckInTests(unittest.TestCase):
         self.assertFalse(server.is_patient_greeting(text))
         self.assertTrue(server.is_patient_greeting("As-salamu alaikum"))
         self.assertEqual(server.normalize_chat_lang(None, text), "uz-UZ")
-        self.assertIsNone(server.local_direct_response(text, self.person, "uz-UZ"))
+        self.assertIn("Terapevt", server.local_direct_response(text, self.person, "uz-UZ"))
         self.assertNotIn("ism va familiyangizni", server.local_medical_fallback(text, self.person, "uz-UZ"))
         greeting = server.local_direct_response("salom", self.person, "uz-UZ")
         self.assertIn("Xarilov Jamshid", greeting)
@@ -120,6 +120,62 @@ class PatientCheckInTests(unittest.TestCase):
         server.save_doctor_queue(queue)
         self.assertNotEqual(server.check_in_recognized_patient(self.person, "uz-UZ")["id"], first["id"])
         self.assertEqual(len(server.load_doctor_queue()), 2)
+
+    def test_chat_follows_question_context_without_cloud_or_accidental_booking(self):
+        with self.client.websocket_connect('/ws/chat') as ws:
+            ws.send_json({'type':'set_settings','live_mode':True})
+            ws.send_json({'type':'face_identity','person':self.person})
+            self.read_response(ws)
+            initial = server.load_doctor_queue()[0]
+            responses=[]
+            for text in ('biroz boshim ogʻriyapti qaysi doktorga boray',
+                         'qabul qiling ism familiyasini beraman',
+                         'qabul shifokorini telefon nomerini bersang',
+                         'u qaysi xonada', 'navbatim nechanchi'):
+                ws.send_json({'type':'text_message','text':text})
+                reply, events=self.read_response(ws)
+                responses.append(reply)
+                self.assertTrue(any(event['type']=='hospital_guidance' for event in events))
+            self.assertIn('Terapevt',responses[0])
+            self.assertIn('boshqa bemor',responses[1])
+            self.assertIn('telefon raqami kiritilmagan',responses[2])
+            self.assertIn('100-xona',responses[3])
+            self.assertIn('taxminan',responses[4])
+            self.assertEqual(len(set(responses)),5)
+            self.assertEqual(server.load_doctor_queue()[0]['doctor_id'],1)
+            ws.send_json({'type':'text_message','text':'terapevtga navbatga yozing'})
+            reply, _=self.read_response(ws)
+            self.assertIn('Navbat raqamingiz',reply)
+            self.assertEqual(server.load_doctor_queue()[0]['doctor_id'],5)
+            self.assertEqual(server.load_doctor_queue()[0]['id'],initial['id'])
+            self.assertEqual(len(server.load_doctor_queue()),1)
+
+    def test_emergency_and_information_do_not_get_stuck_in_name_intake(self):
+        with self.client.websocket_connect('/ws/chat') as ws:
+            ws.send_json({'type':'set_settings','live_mode':True})
+            ws.send_json({'type':'start_registration'})
+            self.read_response(ws)
+            ws.send_json({'type':'text_message','text':'odam hushsiz nafas olmayapti'})
+            reply, events=self.read_response(ws)
+            self.assertIn('103',reply)
+            self.assertNotIn('ism va familiya',reply)
+            self.assertEqual(next(e['guidance']['intent'] for e in events if e['type']=='hospital_guidance'),'emergency')
+            ws.send_json({'type':'text_message','text':'kardiolog qaysi xonada'})
+            reply,_=self.read_response(ws)
+            self.assertIn('203-xona',reply)
+        self.assertEqual(server.load_doctor_queue(),[])
+
+    def test_hospital_api_and_local_configuration_validation(self):
+        config=self.client.get('/api/hospital').json()['hospital']
+        self.assertTrue(config['is_demo'])
+        self.assertEqual(len(config['doctors']),14)
+        route=self.client.get('/api/hospital/route?doctor_id=7').json()['route']
+        self.assertEqual(route['target']['room'],'305')
+        self.assertIn('lift',[edge['kind'] for edge in route['edges']])
+        self.assertEqual(self.client.get('/api/hospital/route?doctor_id=999').status_code,404)
+        self.assertEqual(self.client.put('/api/settings/hospital',json=config).status_code,403)
+        with TestClient(server.app, client=('127.0.0.1',12345)) as client:
+            self.assertEqual(client.put('/api/settings/hospital',json={'is_demo':True}).status_code,400)
 
     def test_registration_handoff_stale_frame_and_returning_face(self):
         image = np.random.default_rng(7).integers(0, 255, (160, 160, 3), dtype=np.uint8)

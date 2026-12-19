@@ -73,7 +73,7 @@ try:
 except Exception:
     cv2 = None
 
-from fastapi import FastAPI, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, WebSocket, WebSocketDisconnect, Request
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 from fastapi.middleware.cors import CORSMiddleware
@@ -84,6 +84,9 @@ from agent.llm import OpenAIClient, safe_error
 from agent.face_encoder import FaceEncoder
 from agent.face_store import FaceVectorStore
 from agent.hand_serial import HandLink
+from agent.hospital_knowledge import HospitalKnowledge
+from agent.medicine_registry import MedicineRegistry
+from public_access import is_local_operator
 from hospital_robot import get_patients as get_hospital_patients
 from hospital_robot import get_visits as get_hospital_visits
 from hospital_robot import init_db as init_hospital_robot_db
@@ -376,98 +379,8 @@ YANDEX_TTS_SPEED     = float(os.getenv("YANDEX_TTS_SPEED", "1.1"))
 YANDEX_TTS_SAMPLE_RATE = int(os.getenv("YANDEX_TTS_SAMPLE_RATE", "48000"))
 DOCTOR_QUEUE_AVG_MINUTES = max(1, int(os.getenv("DOCTOR_QUEUE_AVG_MINUTES", "12")))
 
-DOCTOR_DIRECTORY = [
-    {
-        "id": 1,
-        "name": "Qabul shifokori",
-        "specialty": "dastlabki ko'rik",
-        "speciality": "dastlabki ko'rik",
-        "room": "100-xona",
-        "work_time": "08:00 - 18:00",
-        "use_for": "yangi bemor, isitma, umumiy holatni baholash",
-        "keywords": ["qabul", "umumiy", "bosh og'riq", "bosh og'rig'i", "holsizlik", "ko'rik", "shifokor", "doktor", "vrach", "navbat"],
-    },
-    {
-        "id": 2,
-        "name": "Infeksionist",
-        "specialty": "yuqumli kasalliklar",
-        "speciality": "yuqumli kasalliklar",
-        "room": "102-xona",
-        "work_time": "09:00 - 17:00",
-        "use_for": "isitma, yo'tal, tomoq og'rig'i, ich ketishi yoki infeksiya gumoni",
-        "keywords": ["infeksionist", "isitma", "yo'tal", "yotal", "tomoq og'rig'i", "tomoq ogrigi", "gripp", "shamollash", "ich ketishi", "infeksiya", "yuqumli"],
-    },
-    {
-        "id": 3,
-        "name": "Pediatr",
-        "specialty": "bolalar shifokori",
-        "speciality": "bolalar shifokori",
-        "room": "104-xona",
-        "work_time": "09:00 - 15:00",
-        "use_for": "18 yoshgacha bo'lgan bemorlar",
-        "keywords": ["pediatr", "bola", "bolam", "farzand", "chaqaloq"],
-    },
-    {
-        "id": 4,
-        "name": "Laboratoriya",
-        "specialty": "tahlillar",
-        "speciality": "tahlillar",
-        "room": "110-xona",
-        "work_time": "08:30 - 16:30",
-        "use_for": "PZR, qon tahlili va boshqa tekshiruvlar",
-        "keywords": ["laboratoriya", "tahlil", "analiz", "qon", "pzr", "test"],
-    },
-    {
-        "id": 5,
-        "name": "Dr. Aliyev",
-        "specialty": "Terapevt",
-        "speciality": "Terapevt",
-        "room": "101-xona",
-        "work_time": "09:00 - 17:00",
-        "use_for": "isitma, yo'tal, holsizlik, shamollash, bosh og'rig'i va umumiy og'riqlar",
-        "keywords": ["terapevt", "isitma", "yo'tal", "yotal", "holsizlik", "gripp", "shamollash", "tomoq og'rig'i", "tomoq ogrigi", "bosh og'rig'i", "bosh ogrigi", "boshim og'riyapti", "boshim ogriyapti", "umumiy og'riq"],
-    },
-    {
-        "id": 6,
-        "name": "Dr. Karimova",
-        "specialty": "Kardiolog",
-        "speciality": "Kardiolog",
-        "room": "203-xona",
-        "work_time": "10:00 - 16:00",
-        "use_for": "yurak, ko'krak og'rig'i, qon bosimi, nafas qisishi va yurak urishi",
-        "keywords": ["kardiolog", "yurak", "ko'krak og'rig'i", "kokrak ogrigi", "qon bosimi", "bosim", "nafas qisishi", "taxikardiya", "yurak urishi"],
-    },
-    {
-        "id": 7,
-        "name": "Dr. Sobirov",
-        "specialty": "Nevrolog",
-        "speciality": "Nevrolog",
-        "room": "305-xona",
-        "work_time": "09:00 - 15:00",
-        "use_for": "bosh aylanishi, asab, qo'l-oyoq uvishishi, bel og'rig'i va migren",
-        "keywords": ["nevrolog", "bosh aylanishi", "asab", "qo'l uvishishi", "qol uvishishi", "oyoq uvishishi", "bel og'rig'i", "bel ogrigi", "migren", "hushdan ketish"],
-    },
-    {
-        "id": 8,
-        "name": "Dr. Rustamov",
-        "specialty": "LOR",
-        "speciality": "LOR",
-        "room": "108-xona",
-        "work_time": "08:30 - 14:00",
-        "use_for": "quloq, burun, tomoq, angina, burun bitishi va eshitish muammolari",
-        "keywords": ["lor", "quloq", "burun", "tomoq", "angina", "burun bitishi", "eshitish", "sinusit"],
-    },
-    {
-        "id": 9,
-        "name": "Dr. Saidova",
-        "specialty": "Gastroenterolog",
-        "speciality": "Gastroenterolog",
-        "room": "210-xona",
-        "work_time": "09:00 - 16:30",
-        "use_for": "qorin og'rig'i, oshqozon, ich ketishi, qabziyat, ko'ngil aynishi va hazm muammolari",
-        "keywords": ["gastroenterolog", "qorin og'rig'i", "qorin ogrigi", "oshqozon", "ich ketishi", "qabziyat", "ko'ngil aynishi", "kongil aynishi", "jigar", "hazm"],
-    },
-]
+# Loaded from the editable hospital configuration below.
+DOCTOR_DIRECTORY = []
 
 DOCTOR_MULTILINGUAL_ALIASES = {
     1: [
@@ -624,6 +537,11 @@ REGISTER_FACES_DIR  = DATA_DIR / "register_faces"
 REGISTER_FACES_DIR.mkdir(parents=True, exist_ok=True)
 REGISTER_FACES_JSON = REGISTER_FACES_DIR / "registry.json"
 DOCTOR_QUEUE_FILE   = DATA_DIR / "doctor_queue.json"
+HOSPITAL = HospitalKnowledge(DATA_DIR / "hospital_config.json" if (DATA_DIR / "hospital_config.json").exists() else None)
+# Operational edits go to private runtime data; the bundled example remains reproducible.
+HOSPITAL.path = DATA_DIR / "hospital_config.json"
+DOCTOR_DIRECTORY = HOSPITAL.config["doctors"]
+MEDICINE_REGISTRY = MedicineRegistry(DATA_DIR / "medicine_cache")
 ARDUINO_CLI_DEFAULT = Path(r"C:\Program Files\Arduino IDE\resources\app\lib\backend\resources\arduino-cli.exe")
 ESP32_FQBN_DEFAULT  = os.getenv("ESP32_FQBN", "esp32:esp32:esp32")
 
@@ -2038,6 +1956,8 @@ def required_registration_samples() -> int:
 
 def doctor_specialty_label(doctor: dict, lang: str | None = None) -> str:
     lang = normalize_chat_lang(lang)
+    if lang == 'uz-UZ':
+        return doctor.get('specialty') or doctor.get('speciality') or 'Shifokor'
     labels = DOCTOR_SPECIALTY_LABELS.get(doctor.get("id"), {})
     return labels.get(lang) or doctor.get("specialty") or doctor.get("speciality") or "Shifokor"
 
@@ -2049,6 +1969,9 @@ def public_doctor_info(doctor: dict, lang: str | None = None) -> dict:
         "specialty": doctor_specialty_label(doctor, lang),
         "room": doctor.get("room"),
         "use_for": doctor.get("use_for"),
+        "floor": doctor.get("floor"),
+        "phone": doctor.get("phone"),
+        "is_demo": HOSPITAL.config["is_demo"],
     }
 
 
@@ -2098,6 +2021,9 @@ def estimate_queue_wait(queue: list[dict], item: dict, lang: str | None = None) 
 def public_doctor_queue_item(item: dict, queue: list[dict], lang: str | None = None) -> dict:
     public_item = dict(item or {})
     public_item.pop("work_time", None)
+    doctor = next((doctor for doctor in DOCTOR_DIRECTORY if doctor['id'] == public_item.get('doctor_id')), None)
+    if doctor:
+        public_item.update(doctor_name=doctor['name'],room=doctor['room'],specialty=doctor_specialty_label(doctor,lang))
     estimate = estimate_queue_wait(queue, item, lang)
     public_item["estimated_wait_minutes"] = estimate["minutes"]
     public_item["estimated_wait_text"] = estimate["text"]
@@ -2106,13 +2032,15 @@ def public_doctor_queue_item(item: dict, queue: list[dict], lang: str | None = N
 
 
 def patient_wants_queue(text: str) -> bool:
+    intent = HOSPITAL.respond(text, {})
+    if intent:
+        return intent.get('action') == 'book'
     q = clean_patient_text(text)
     queue_words = (
-        "navbat", "yozil", "yozing", "yozib qoy", "yozib qo'y", "qabulga", "qabuliga",
+        "navbatga ol", "navbatga qo'sh", "yozil", "yozing", "yozib qoy", "yozib qo'y",
         "qabul qilish", "ko'rinmoqchiman", "korinmoqchiman", "ko'rinish", "korinish",
-        "doktor qabul", "shifokor qabul", "doctor appointment", "appointment", "book",
-        "join queue", "queue me", "put me in queue", "очередь", "запишите", "записаться",
-        "прием", "приём", "хочу к врачу",
+        "book appointment", "book me", "join queue", "queue me", "put me in queue", "запишите", "записаться",
+        "хочу к врачу",
         "ro'yxatga ol", "royxatga ol", "ro'yxatga yoz", "royxatga yoz",
     )
     return any(word in q for word in queue_words)
@@ -2470,6 +2398,45 @@ def basic_patient_advice(text: str, lang: str | None = None) -> str | None:
     return advice.get(lang, advice["uz-UZ"])
 
 
+def hospital_chat_response(user_text: str, current_person=None, lang: str | None = None, context=None) -> dict | None:
+    """Resolve factual questions locally and mutate queues only on explicit booking."""
+    lang = normalize_chat_lang(lang, user_text)
+    context = context if context is not None else {}
+    answer = HOSPITAL.respond(user_text, context, lang,
+                             patient_display_name(current_person) if current_person else '')
+    if not answer:
+        return None
+    if answer.get('action') == 'book':
+        if not current_person or not current_person.get('person_id'):
+            answer['reply'] = patient_greeting(None, lang)
+            answer.pop('action', None)
+        else:
+            queue = load_doctor_queue()
+            item = add_patient_to_doctor_queue(current_person, answer['doctor'])
+            item = public_doctor_queue_item(item, load_doctor_queue(), lang)
+            answer['reply'] = patient_queue_reply(current_person, item, lang).replace('navbat raqamingiz', 'Navbat raqamingiz')
+            if answer['is_demo']:
+                answer['reply'] += ' Shifokor va xona namunaviy bazadan.'
+            answer['queue'] = item
+            context['offered_queue'] = False
+    elif answer['intent'] == 'queue_status':
+        queue = load_doctor_queue()
+        person_id = (current_person or {}).get('person_id')
+        today = datetime.now().strftime('%Y-%m-%d')
+        item = next((item for item in reversed(queue) if person_id and item.get('person_id') == person_id
+                     and item.get('date') == today and item.get('status') in {'waiting','called'}), None)
+        if item:
+            item = public_doctor_queue_item(item, queue, lang)
+            answer['reply'] = patient_queue_reply(current_person, item, lang)
+            answer['queue'] = item
+            answer['route'] = HOSPITAL.route(item['doctor_id'], lang=lang)
+        else:
+            answer['reply'] = {'uz-UZ':'Siz uchun faol navbat topilmadi. Qaysi shifokorga yozilmoqchisiz?',
+                               'en-US':'No active queue entry was found for you. Which doctor would you like to see?',
+                               'ru-RU':'Активная запись для вас не найдена. К какому врачу вы хотите записаться?'}[lang]
+    return answer
+
+
 def local_direct_response(user_text: str, current_person=None, lang: str | None = None) -> str | None:
     direct_prefixes = (
         "Assalomu alaykum! Men RoboMed shifoxona robotiman.",
@@ -2494,6 +2461,9 @@ def local_direct_response(user_text: str, current_person=None, lang: str | None 
     if any(marker in q for marker in internal_markers):
         return None
     lang = normalize_chat_lang(lang, user_text)
+    answer = hospital_chat_response(user_text, current_person, lang)
+    if answer:
+        return answer['reply']
     if OFFLINE_MODE and ("robomed" in q or "uzmax" in q) and any(word in q for word in ("vazifa", "nima qila", "what do", "умеет", "чем помо")):
         return {
             "uz-UZ": "Men bemorlarni ro'yxatdan o'tkazish, kerakli shifokorni topish va navbatga yozilishda yordam beraman. Sizga qanday yordam kerak?",
@@ -4085,6 +4055,42 @@ async def patient_image(path: str):
         return JSONResponse({"ok": False, "message": str(exc)}, status_code=400)
 
 
+@app.get('/api/hospital')
+async def hospital_directory():
+    return {'ok': True, 'hospital': HOSPITAL.config, 'medical': HOSPITAL.medical}
+
+
+@app.get('/api/hospital/route')
+async def hospital_route(doctor_id: int = 1, accessible: bool = True, lang: str = 'uz-UZ'):
+    if not any(doctor['id'] == doctor_id for doctor in DOCTOR_DIRECTORY):
+        return JSONResponse({'ok': False, 'message': 'Shifokor topilmadi.'}, status_code=404)
+    try:
+        return {'ok': True, 'route': HOSPITAL.route(doctor_id, accessible, normalize_chat_lang(lang))}
+    except ValueError as exc:
+        return JSONResponse({'ok': False, 'message': str(exc)}, status_code=400)
+
+
+@app.get('/api/medicines')
+async def medicines(search: str = '', page: int = 1):
+    try:
+        return await asyncio.to_thread(MEDICINE_REGISTRY.search, search, page)
+    except (ValueError, TypeError):
+        return JSONResponse({'ok': False, 'message': 'Dori nomi yoki sahifa noto‘g‘ri.'}, status_code=400)
+
+
+@app.put('/api/settings/hospital')
+async def save_hospital_settings(request: Request, payload: dict):
+    global DOCTOR_DIRECTORY
+    if not is_local_operator(request.scope):
+        return JSONResponse({'ok': False, 'message': 'Shifoxona sozlamasi faqat lokal operator uchun.'}, status_code=403)
+    try:
+        HOSPITAL.save(payload)
+    except (ValueError, KeyError, TypeError, AttributeError, StopIteration):
+        return JSONResponse({'ok': False, 'message': 'Xarita, shifokorlar va telefonlar mosligini tekshiring. O‘zgarish saqlanmadi.'}, status_code=400)
+    DOCTOR_DIRECTORY = HOSPITAL.config['doctors']
+    return {'ok': True, 'hospital': HOSPITAL.config}
+
+
 @app.get("/api/doctor/directory")
 async def doctor_directory():
     return JSONResponse({"ok": True, "doctors": doctor_directory_public("uz-UZ")})
@@ -4195,7 +4201,7 @@ def build_system_prompt(current_person: dict | None, onboarding: bool, current_l
             "Do not invent diagnoses, medicines, appointments, measurements or patient details. "
             "Answer the user's question directly. Greet once at the beginning. "
             f"Current patient name is {json.dumps(name, ensure_ascii=False)}. "
-            f"Registration in progress is {onboarding}."
+            f"Registration in progress is {onboarding}." + HOSPITAL.system_context()
         )
     if current_lang == "uz-UZ":
         lang_instr = "Faqat o'zbek tilida, lotin yozuvida gapiring. Tabiiy, sodda, og'zaki va hurmatli bo'ling."
@@ -4231,6 +4237,7 @@ def build_system_prompt(current_person: dict | None, onboarding: bool, current_l
         f"{lang_instr}"
     )
 
+    base += "\n" + HOSPITAL.system_context()
     if onboarding:
         return (
             base
@@ -4266,11 +4273,14 @@ def build_system_prompt(current_person: dict | None, onboarding: bool, current_l
 
 def local_medical_fallback(user_text: str, current_person=None, lang: str | None = None) -> str:
     """Short offline fallback when the configured LLM provider is unavailable."""
+    answer = hospital_chat_response(user_text, current_person, lang)
+    if answer:
+        return answer['reply']
     q = (user_text or "").lower()
     lang = normalize_chat_lang(lang, user_text)
     name = ""
     if current_person:
-        first = (current_person.get("first_name") or "").strip()
+        first = patient_display_name(current_person)
         if first:
             name = f"{first}, "
 
@@ -4287,14 +4297,14 @@ def local_medical_fallback(user_text: str, current_person=None, lang: str | None
             return f"{name}temperature is only a screening result. If you have fever, weakness, or pain, please see a doctor."
         if any(word in q for word in ("cough", "throat", "flu")):
             return f"{name}if you have cough or sore throat, wear a mask, drink fluids, and see a doctor."
-        return f"{name}the cloud AI key is not working right now, but I am in local mode. Please write your question more briefly."
+        return f"{name}the conversation service is unavailable. I can still help with doctors, rooms, directions, queues and first-aid references. What would you like to find?"
 
     if lang == "ru-RU":
         if any(word in q for word in ("температура", "жар")):
             return f"{name}температура является только результатом скрининга. При жаре, слабости или боли обратитесь к врачу."
         if any(word in q for word in ("кашель", "горло", "грипп")):
             return f"{name}при кашле или боли в горле наденьте маску, пейте жидкость и пройдите осмотр врача."
-        return f"{name}сейчас cloud AI ключ не работает, но я работаю в локальном режиме. Напишите вопрос короче."
+        return f"{name}сервис беседы недоступен. Я могу помочь найти врача, кабинет, маршрут, очередь или справку о первой помощи. Что вас интересует?"
 
     if any(word in q for word in ("harorat", "temperatura", "isitma", "fever")):
         return f"{name}harorat skrining natijasidir. Agar isitma, holsizlik yoki og'riq bo'lsa, shifokorga murojaat qiling."
@@ -4302,7 +4312,7 @@ def local_medical_fallback(user_text: str, current_person=None, lang: str | None
         return f"{name}yo'tal yoki tomoq og'rig'i bo'lsa, niqob taqing, suyuqlik iching va shifokor ko'rigidan o'ting."
     if any(word in q for word in ("doktor", "shifokor", "navbat", "qabul", "infeksionist")):
         return f"{name}avval qabul shifokori ko'radi. Isitma yoki infeksiya belgisi bo'lsa, infeksionistga yo'naltirilasiz."
-    return f"{name}hozir cloud AI kaliti ishlamayapti, lekin men lokal rejimdaman. Savolingizni qisqaroq yozing."
+    return f"{name}suhbat xizmati hozir javob bermadi. Shifokor, xona, yo‘l, navbat va birinchi yordam ma’lumotlarini topib bera olaman. Qaysi biri kerak?"
 
 
 @app.websocket("/ws/chat")
@@ -4335,6 +4345,7 @@ async def websocket_endpoint(websocket: WebSocket):
     active_response_task = None
     response_generation  = 0
     current_person       = None
+    hospital_context     = {}
     pending_registration = None
     manual_registration_id = None
     last_auto_greet_key  = None
@@ -4558,6 +4569,7 @@ async def websocket_endpoint(websocket: WebSocket):
             llm.brain.new_session()
         stop_stt()
         current_person = None
+        hospital_context.clear()
         pending_registration = {"samples": []}
         manual_registration_id = uuid.uuid4().hex
         registered_sample_paths.clear()
@@ -4571,6 +4583,13 @@ async def websocket_endpoint(websocket: WebSocket):
     async def registration_reply_for(text: str) -> str | None:
         if is_new_patient_request(text):
             return await start_new_patient_registration()
+        # Information and emergencies remain available during name intake.
+        insight = HOSPITAL.respond(text, dict(hospital_context), current_lang,
+                                   patient_display_name(current_person) if current_person else '')
+        if insight:
+            if insight.get('action') == 'book' and not current_person:
+                return patient_greeting(None, current_lang) if pending_registration else await start_new_patient_registration()
+            return None
         if not pending_registration:
             return None
         person, message = await register_pending_person(text)
@@ -4740,6 +4759,9 @@ async def websocket_endpoint(websocket: WebSocket):
                     "basic_advice": basic_patient_advice(symptoms, current_lang),
                 }
             if name == "book_appointment":
+                consent = HOSPITAL.respond(user_text, dict(hospital_context), current_lang)
+                if not current_person or not consent or consent.get('action') != 'book':
+                    return {'ok': False, 'error': 'Bemorni aniqlang va navbatga yozilish istagini tasdiqlang.'}
                 try:
                     doctor_id = int(args.get("doctor_id"))
                 except (TypeError, ValueError):
@@ -4762,7 +4784,13 @@ async def websocket_endpoint(websocket: WebSocket):
 
         try:
             verbatim = verbatim_internal_reply(user_text)
-            direct_reply = reply_text or verbatim or local_direct_response(user_text, current_person, current_lang)
+            guidance = None if reply_text or verbatim else hospital_chat_response(user_text, current_person, current_lang, hospital_context)
+            direct_reply = reply_text or verbatim or (guidance['reply'] if guidance else local_direct_response(user_text, current_person, current_lang))
+            if guidance:
+                await websocket.send_json({'type': 'hospital_guidance', 'response_id': generation,
+                                           'guidance': guidance})
+                if guidance.get('queue'):
+                    await websocket.send_json({'type': 'queue_updated', 'queue': guidance['queue']})
             if direct_reply:
                 full_llm_resp = direct_reply
                 await websocket.send_json({
@@ -4794,7 +4822,7 @@ async def websocket_endpoint(websocket: WebSocket):
         except asyncio.CancelledError:
             raise
         except Exception as e:
-            logger.error("LLM streaming error: %s", e)
+            logger.error("LLM streaming error: %s", safe_error(e))
             error_text = ("Lokal AI hozir javob bera olmadi. Iltimos, yana urinib ko‘ring."
                           if OFFLINE_MODE else local_medical_fallback(user_text, current_person, current_lang))
             if full_llm_resp:
@@ -4904,6 +4932,7 @@ async def websocket_endpoint(websocket: WebSocket):
                     if getattr(llm, "brain", None):
                         llm.brain.new_session()
                     current_person = None
+                    hospital_context.clear()
                     pending_registration = None
                     registered_sample_paths.clear()
                     if manual_registration_id:
@@ -4971,6 +5000,8 @@ async def websocket_endpoint(websocket: WebSocket):
                         current_person = None
 
                     identity_changed = previous_person_id != (current_person or {}).get("person_id")
+                    if identity_changed:
+                        hospital_context.clear()
                     if not is_responding or identity_changed:
                         if current_person:
                             greeting = (
@@ -5023,7 +5054,7 @@ async def websocket_endpoint(websocket: WebSocket):
                         messages.append({"role": "user", "content": final_text})
                         response_generation += 1
                         active_response_task = asyncio.create_task(
-                            process_response(registration_reply, response_generation)
+                            process_response(registration_reply, response_generation, reply_text=registration_reply)
                         )
                         continue
                     current_person = append_patient_note(current_person, final_text)
@@ -5069,7 +5100,7 @@ async def websocket_endpoint(websocket: WebSocket):
                         messages.append({"role": "user", "content": final_text})
                         response_generation += 1
                         active_response_task = asyncio.create_task(
-                            process_response(registration_reply, response_generation)
+                            process_response(registration_reply, response_generation, reply_text=registration_reply)
                         )
                         continue
                     current_person = append_patient_note(current_person, final_text)

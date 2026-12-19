@@ -1,0 +1,1136 @@
+{
+  "schema_version": 1,
+  "name": "RoboMed namunaviy shifoxonasi",
+  "is_demo": true,
+  "clinician_reviewed": false,
+  "address": "Haqiqiy manzil kiritilmagan — namunaviy loyiha",
+  "phone": null,
+  "robot_location": {
+    "node": "entrance",
+    "floor": 1,
+    "label": "1-qavat, asosiy kirish eshigi oldi"
+  },
+  "doctors": [
+    {
+      "id": 1,
+      "name": "Qabul shifokori",
+      "specialty": "dastlabki ko'rik",
+      "speciality": "dastlabki ko'rik",
+      "room": "100-xona",
+      "use_for": "yangi bemor, isitma, umumiy holatni baholash",
+      "keywords": [
+        "qabul",
+        "umumiy",
+        "bosh og'riq",
+        "bosh og'rig'i",
+        "holsizlik",
+        "ko'rik",
+        "shifokor",
+        "doktor",
+        "vrach",
+        "navbat"
+      ],
+      "phone": null,
+      "floor": 1,
+      "is_demo": true
+    },
+    {
+      "id": 2,
+      "name": "Infeksionist",
+      "specialty": "yuqumli kasalliklar",
+      "speciality": "yuqumli kasalliklar",
+      "room": "102-xona",
+      "use_for": "isitma, yo'tal, tomoq og'rig'i, ich ketishi yoki infeksiya gumoni",
+      "keywords": [
+        "infeksionist",
+        "isitma",
+        "yo'tal",
+        "yotal",
+        "tomoq og'rig'i",
+        "tomoq ogrigi",
+        "gripp",
+        "shamollash",
+        "ich ketishi",
+        "infeksiya",
+        "yuqumli"
+      ],
+      "phone": null,
+      "floor": 1,
+      "is_demo": true
+    },
+    {
+      "id": 3,
+      "name": "Pediatr",
+      "specialty": "bolalar shifokori",
+      "speciality": "bolalar shifokori",
+      "room": "104-xona",
+      "use_for": "18 yoshgacha bo'lgan bemorlar",
+      "keywords": [
+        "pediatr",
+        "bola",
+        "bolam",
+        "farzand",
+        "chaqaloq"
+      ],
+      "phone": null,
+      "floor": 1,
+      "is_demo": true
+    },
+    {
+      "id": 4,
+      "name": "Laboratoriya",
+      "specialty": "tahlillar",
+      "speciality": "tahlillar",
+      "room": "110-xona",
+      "use_for": "PZR, qon tahlili va boshqa tekshiruvlar",
+      "keywords": [
+        "laboratoriya",
+        "tahlil",
+        "analiz",
+        "qon",
+        "pzr",
+        "test"
+      ],
+      "phone": null,
+      "floor": 1,
+      "is_demo": true
+    },
+    {
+      "id": 5,
+      "name": "Dr. Aliyev",
+      "specialty": "Terapevt",
+      "speciality": "Terapevt",
+      "room": "101-xona",
+      "use_for": "isitma, yo'tal, holsizlik, shamollash, bosh og'rig'i va umumiy og'riqlar",
+      "keywords": [
+        "terapevt",
+        "isitma",
+        "yo'tal",
+        "yotal",
+        "holsizlik",
+        "gripp",
+        "shamollash",
+        "tomoq og'rig'i",
+        "tomoq ogrigi",
+        "bosh og'rig'i",
+        "bosh ogrigi",
+        "boshim og'riyapti",
+        "boshim ogriyapti",
+        "umumiy og'riq"
+      ],
+      "phone": null,
+      "floor": 1,
+      "is_demo": true
+    },
+    {
+      "id": 6,
+      "name": "Dr. Karimova",
+      "specialty": "Kardiolog",
+      "speciality": "Kardiolog",
+      "room": "203-xona",
+      "use_for": "yurak, ko'krak og'rig'i, qon bosimi, nafas qisishi va yurak urishi",
+      "keywords": [
+        "kardiolog",
+        "yurak",
+        "ko'krak og'rig'i",
+        "kokrak ogrigi",
+        "qon bosimi",
+        "bosim",
+        "nafas qisishi",
+        "taxikardiya",
+        "yurak urishi"
+      ],
+      "phone": null,
+      "floor": 2,
+      "is_demo": true
+    },
+    {
+      "id": 7,
+      "name": "Dr. Sobirov",
+      "specialty": "Nevrolog",
+      "speciality": "Nevrolog",
+      "room": "305-xona",
+      "use_for": "bosh aylanishi, asab, qo'l-oyoq uvishishi, bel og'rig'i va migren",
+      "keywords": [
+        "nevrolog",
+        "bosh aylanishi",
+        "asab",
+        "qo'l uvishishi",
+        "qol uvishishi",
+        "oyoq uvishishi",
+        "bel og'rig'i",
+        "bel ogrigi",
+        "migren",
+        "hushdan ketish"
+      ],
+      "phone": null,
+      "floor": 3,
+      "is_demo": true
+    },
+    {
+      "id": 8,
+      "name": "Dr. Rustamov",
+      "specialty": "LOR",
+      "speciality": "LOR",
+      "room": "108-xona",
+      "use_for": "quloq, burun, tomoq, angina, burun bitishi va eshitish muammolari",
+      "keywords": [
+        "lor",
+        "quloq",
+        "burun",
+        "tomoq",
+        "angina",
+        "burun bitishi",
+        "eshitish",
+        "sinusit"
+      ],
+      "phone": null,
+      "floor": 1,
+      "is_demo": true
+    },
+    {
+      "id": 9,
+      "name": "Dr. Saidova",
+      "specialty": "Gastroenterolog",
+      "speciality": "Gastroenterolog",
+      "room": "210-xona",
+      "use_for": "qorin og'rig'i, oshqozon, ich ketishi, qabziyat, ko'ngil aynishi va hazm muammolari",
+      "keywords": [
+        "gastroenterolog",
+        "qorin og'rig'i",
+        "qorin ogrigi",
+        "oshqozon",
+        "ich ketishi",
+        "qabziyat",
+        "ko'ngil aynishi",
+        "kongil aynishi",
+        "jigar",
+        "hazm"
+      ],
+      "phone": null,
+      "floor": 2,
+      "is_demo": true
+    },
+    {
+      "id": 10,
+      "name": "Dr. Dilshod Rahimov",
+      "specialty": "Jarroh",
+      "speciality": "Jarroh",
+      "room": "201-xona",
+      "floor": 2,
+      "phone": null,
+      "is_demo": true,
+      "use_for": "jarrohlik masalalari va rejalashtirilgan maslahat",
+      "keywords": [
+        "jarroh",
+        "jarrohlik",
+        "surgeon",
+        "хирург"
+      ]
+    },
+    {
+      "id": 11,
+      "name": "Dr. Nilufar Akbarova",
+      "specialty": "Dermatolog",
+      "speciality": "Dermatolog",
+      "room": "202-xona",
+      "floor": 2,
+      "phone": null,
+      "is_demo": true,
+      "use_for": "teri, qichishish va toshma",
+      "keywords": [
+        "dermatolog",
+        "teri",
+        "toshma",
+        "qichishish",
+        "skin",
+        "дерматолог"
+      ]
+    },
+    {
+      "id": 12,
+      "name": "Dr. Bekzod Yusupov",
+      "specialty": "Travmatolog",
+      "speciality": "Travmatolog",
+      "room": "301-xona",
+      "floor": 3,
+      "phone": null,
+      "is_demo": true,
+      "use_for": "suyak, bo‘g‘im, yengil jarohat va nazorat ko‘rigi",
+      "keywords": [
+        "travmatolog",
+        "suyak",
+        "bogim",
+        "siniq",
+        "trauma",
+        "травматолог"
+      ]
+    },
+    {
+      "id": 13,
+      "name": "Dr. Madina Usmonova",
+      "specialty": "Oftalmolog",
+      "speciality": "Oftalmolog",
+      "room": "302-xona",
+      "floor": 3,
+      "phone": null,
+      "is_demo": true,
+      "use_for": "ko‘z va ko‘rish bo‘yicha maslahat",
+      "keywords": [
+        "oftalmolog",
+        "koz",
+        "korish",
+        "eye",
+        "офтальмолог"
+      ]
+    },
+    {
+      "id": 14,
+      "name": "Dr. Saida Nazarova",
+      "specialty": "Ginekolog",
+      "speciality": "Ginekolog",
+      "room": "306-xona",
+      "floor": 3,
+      "phone": null,
+      "is_demo": true,
+      "use_for": "ayollar salomatligi bo‘yicha maslahat",
+      "keywords": [
+        "ginekolog",
+        "ayollar shifokori",
+        "gynecologist",
+        "гинеколог"
+      ]
+    }
+  ],
+  "floors": [
+    {
+      "id": 1,
+      "label": "1-qavat"
+    },
+    {
+      "id": 2,
+      "label": "2-qavat"
+    },
+    {
+      "id": 3,
+      "label": "3-qavat"
+    }
+  ],
+  "rooms": [
+    {
+      "id": "100",
+      "label": "100-xona",
+      "floor": 1,
+      "name": "dastlabki ko'rik",
+      "node": "room-100",
+      "x": 40,
+      "y": 70,
+      "width": 200,
+      "height": 115,
+      "doctor_id": 1
+    },
+    {
+      "id": "102",
+      "label": "102-xona",
+      "floor": 1,
+      "name": "yuqumli kasalliklar",
+      "node": "room-102",
+      "x": 275,
+      "y": 70,
+      "width": 200,
+      "height": 115,
+      "doctor_id": 2
+    },
+    {
+      "id": "104",
+      "label": "104-xona",
+      "floor": 1,
+      "name": "bolalar shifokori",
+      "node": "room-104",
+      "x": 510,
+      "y": 70,
+      "width": 200,
+      "height": 115,
+      "doctor_id": 3
+    },
+    {
+      "id": "110",
+      "label": "110-xona",
+      "floor": 1,
+      "name": "tahlillar",
+      "node": "room-110",
+      "x": 745,
+      "y": 70,
+      "width": 200,
+      "height": 115,
+      "doctor_id": 4
+    },
+    {
+      "id": "101",
+      "label": "101-xona",
+      "floor": 1,
+      "name": "Terapevt",
+      "node": "room-101",
+      "x": 40,
+      "y": 360,
+      "width": 200,
+      "height": 115,
+      "doctor_id": 5
+    },
+    {
+      "id": "108",
+      "label": "108-xona",
+      "floor": 1,
+      "name": "LOR",
+      "node": "room-108",
+      "x": 745,
+      "y": 360,
+      "width": 200,
+      "height": 115,
+      "doctor_id": 8
+    },
+    {
+      "id": "203",
+      "label": "203-xona",
+      "floor": 2,
+      "name": "Kardiolog",
+      "node": "room-203",
+      "x": 40,
+      "y": 70,
+      "width": 200,
+      "height": 115,
+      "doctor_id": 6
+    },
+    {
+      "id": "210",
+      "label": "210-xona",
+      "floor": 2,
+      "name": "Gastroenterolog",
+      "node": "room-210",
+      "x": 275,
+      "y": 70,
+      "width": 200,
+      "height": 115,
+      "doctor_id": 9
+    },
+    {
+      "id": "201",
+      "label": "201-xona",
+      "floor": 2,
+      "name": "Jarroh",
+      "node": "room-201",
+      "x": 510,
+      "y": 70,
+      "width": 200,
+      "height": 115,
+      "doctor_id": 10
+    },
+    {
+      "id": "202",
+      "label": "202-xona",
+      "floor": 2,
+      "name": "Dermatolog",
+      "node": "room-202",
+      "x": 745,
+      "y": 70,
+      "width": 200,
+      "height": 115,
+      "doctor_id": 11
+    },
+    {
+      "id": "305",
+      "label": "305-xona",
+      "floor": 3,
+      "name": "Nevrolog",
+      "node": "room-305",
+      "x": 40,
+      "y": 70,
+      "width": 200,
+      "height": 115,
+      "doctor_id": 7
+    },
+    {
+      "id": "301",
+      "label": "301-xona",
+      "floor": 3,
+      "name": "Travmatolog",
+      "node": "room-301",
+      "x": 275,
+      "y": 70,
+      "width": 200,
+      "height": 115,
+      "doctor_id": 12
+    },
+    {
+      "id": "302",
+      "label": "302-xona",
+      "floor": 3,
+      "name": "Oftalmolog",
+      "node": "room-302",
+      "x": 510,
+      "y": 70,
+      "width": 200,
+      "height": 115,
+      "doctor_id": 13
+    },
+    {
+      "id": "306",
+      "label": "306-xona",
+      "floor": 3,
+      "name": "Ginekolog",
+      "node": "room-306",
+      "x": 745,
+      "y": 70,
+      "width": 200,
+      "height": 115,
+      "doctor_id": 14
+    }
+  ],
+  "nodes": [
+    {
+      "id": "f1-left",
+      "floor": 1,
+      "x": 140,
+      "y": 260,
+      "kind": "left"
+    },
+    {
+      "id": "f1-midleft",
+      "floor": 1,
+      "x": 375,
+      "y": 260,
+      "kind": "midleft"
+    },
+    {
+      "id": "f1-center",
+      "floor": 1,
+      "x": 475,
+      "y": 260,
+      "kind": "center"
+    },
+    {
+      "id": "f1-midright",
+      "floor": 1,
+      "x": 610,
+      "y": 260,
+      "kind": "midright"
+    },
+    {
+      "id": "f1-right",
+      "floor": 1,
+      "x": 845,
+      "y": 260,
+      "kind": "right"
+    },
+    {
+      "id": "f1-junction",
+      "floor": 1,
+      "x": 475,
+      "y": 330,
+      "kind": "junction"
+    },
+    {
+      "id": "f1-lobby",
+      "floor": 1,
+      "x": 475,
+      "y": 450,
+      "kind": "lobby"
+    },
+    {
+      "id": "f1-lift-entry",
+      "floor": 1,
+      "x": 545,
+      "y": 330,
+      "kind": "lift-entry"
+    },
+    {
+      "id": "f1-lift",
+      "floor": 1,
+      "x": 545,
+      "y": 360,
+      "kind": "lift"
+    },
+    {
+      "id": "f1-stairs-entry",
+      "floor": 1,
+      "x": 395,
+      "y": 330,
+      "kind": "stairs-entry"
+    },
+    {
+      "id": "f1-stairs",
+      "floor": 1,
+      "x": 395,
+      "y": 360,
+      "kind": "stairs"
+    },
+    {
+      "id": "room-100",
+      "floor": 1,
+      "x": 140,
+      "y": 190,
+      "kind": "room"
+    },
+    {
+      "id": "room-102",
+      "floor": 1,
+      "x": 375,
+      "y": 190,
+      "kind": "room"
+    },
+    {
+      "id": "room-104",
+      "floor": 1,
+      "x": 610,
+      "y": 190,
+      "kind": "room"
+    },
+    {
+      "id": "room-110",
+      "floor": 1,
+      "x": 845,
+      "y": 190,
+      "kind": "room"
+    },
+    {
+      "id": "room-101",
+      "floor": 1,
+      "x": 140,
+      "y": 360,
+      "kind": "room"
+    },
+    {
+      "id": "room-108",
+      "floor": 1,
+      "x": 845,
+      "y": 360,
+      "kind": "room"
+    },
+    {
+      "id": "f2-left",
+      "floor": 2,
+      "x": 140,
+      "y": 260,
+      "kind": "left"
+    },
+    {
+      "id": "f2-midleft",
+      "floor": 2,
+      "x": 375,
+      "y": 260,
+      "kind": "midleft"
+    },
+    {
+      "id": "f2-center",
+      "floor": 2,
+      "x": 475,
+      "y": 260,
+      "kind": "center"
+    },
+    {
+      "id": "f2-midright",
+      "floor": 2,
+      "x": 610,
+      "y": 260,
+      "kind": "midright"
+    },
+    {
+      "id": "f2-right",
+      "floor": 2,
+      "x": 845,
+      "y": 260,
+      "kind": "right"
+    },
+    {
+      "id": "f2-junction",
+      "floor": 2,
+      "x": 475,
+      "y": 330,
+      "kind": "junction"
+    },
+    {
+      "id": "f2-lobby",
+      "floor": 2,
+      "x": 475,
+      "y": 450,
+      "kind": "lobby"
+    },
+    {
+      "id": "f2-lift-entry",
+      "floor": 2,
+      "x": 545,
+      "y": 330,
+      "kind": "lift-entry"
+    },
+    {
+      "id": "f2-lift",
+      "floor": 2,
+      "x": 545,
+      "y": 360,
+      "kind": "lift"
+    },
+    {
+      "id": "f2-stairs-entry",
+      "floor": 2,
+      "x": 395,
+      "y": 330,
+      "kind": "stairs-entry"
+    },
+    {
+      "id": "f2-stairs",
+      "floor": 2,
+      "x": 395,
+      "y": 360,
+      "kind": "stairs"
+    },
+    {
+      "id": "room-203",
+      "floor": 2,
+      "x": 140,
+      "y": 190,
+      "kind": "room"
+    },
+    {
+      "id": "room-210",
+      "floor": 2,
+      "x": 375,
+      "y": 190,
+      "kind": "room"
+    },
+    {
+      "id": "room-201",
+      "floor": 2,
+      "x": 610,
+      "y": 190,
+      "kind": "room"
+    },
+    {
+      "id": "room-202",
+      "floor": 2,
+      "x": 845,
+      "y": 190,
+      "kind": "room"
+    },
+    {
+      "id": "f3-left",
+      "floor": 3,
+      "x": 140,
+      "y": 260,
+      "kind": "left"
+    },
+    {
+      "id": "f3-midleft",
+      "floor": 3,
+      "x": 375,
+      "y": 260,
+      "kind": "midleft"
+    },
+    {
+      "id": "f3-center",
+      "floor": 3,
+      "x": 475,
+      "y": 260,
+      "kind": "center"
+    },
+    {
+      "id": "f3-midright",
+      "floor": 3,
+      "x": 610,
+      "y": 260,
+      "kind": "midright"
+    },
+    {
+      "id": "f3-right",
+      "floor": 3,
+      "x": 845,
+      "y": 260,
+      "kind": "right"
+    },
+    {
+      "id": "f3-junction",
+      "floor": 3,
+      "x": 475,
+      "y": 330,
+      "kind": "junction"
+    },
+    {
+      "id": "f3-lobby",
+      "floor": 3,
+      "x": 475,
+      "y": 450,
+      "kind": "lobby"
+    },
+    {
+      "id": "f3-lift-entry",
+      "floor": 3,
+      "x": 545,
+      "y": 330,
+      "kind": "lift-entry"
+    },
+    {
+      "id": "f3-lift",
+      "floor": 3,
+      "x": 545,
+      "y": 360,
+      "kind": "lift"
+    },
+    {
+      "id": "f3-stairs-entry",
+      "floor": 3,
+      "x": 395,
+      "y": 330,
+      "kind": "stairs-entry"
+    },
+    {
+      "id": "f3-stairs",
+      "floor": 3,
+      "x": 395,
+      "y": 360,
+      "kind": "stairs"
+    },
+    {
+      "id": "room-305",
+      "floor": 3,
+      "x": 140,
+      "y": 190,
+      "kind": "room"
+    },
+    {
+      "id": "room-301",
+      "floor": 3,
+      "x": 375,
+      "y": 190,
+      "kind": "room"
+    },
+    {
+      "id": "room-302",
+      "floor": 3,
+      "x": 610,
+      "y": 190,
+      "kind": "room"
+    },
+    {
+      "id": "room-306",
+      "floor": 3,
+      "x": 845,
+      "y": 190,
+      "kind": "room"
+    },
+    {
+      "id": "entrance",
+      "floor": 1,
+      "x": 475,
+      "y": 525,
+      "kind": "entrance"
+    }
+  ],
+  "edges": [
+    {
+      "a": "f1-left",
+      "b": "f1-midleft",
+      "kind": "corridor"
+    },
+    {
+      "a": "f1-midleft",
+      "b": "f1-center",
+      "kind": "corridor"
+    },
+    {
+      "a": "f1-center",
+      "b": "f1-midright",
+      "kind": "corridor"
+    },
+    {
+      "a": "f1-midright",
+      "b": "f1-right",
+      "kind": "corridor"
+    },
+    {
+      "a": "f1-center",
+      "b": "f1-junction",
+      "kind": "corridor"
+    },
+    {
+      "a": "f1-junction",
+      "b": "f1-lobby",
+      "kind": "corridor"
+    },
+    {
+      "a": "f1-junction",
+      "b": "f1-lift-entry",
+      "kind": "corridor"
+    },
+    {
+      "a": "f1-lift-entry",
+      "b": "f1-lift",
+      "kind": "corridor"
+    },
+    {
+      "a": "f1-junction",
+      "b": "f1-stairs-entry",
+      "kind": "corridor"
+    },
+    {
+      "a": "f1-stairs-entry",
+      "b": "f1-stairs",
+      "kind": "corridor"
+    },
+    {
+      "a": "f1-left",
+      "b": "room-100",
+      "kind": "corridor"
+    },
+    {
+      "a": "f1-midleft",
+      "b": "room-102",
+      "kind": "corridor"
+    },
+    {
+      "a": "f1-midright",
+      "b": "room-104",
+      "kind": "corridor"
+    },
+    {
+      "a": "f1-right",
+      "b": "room-110",
+      "kind": "corridor"
+    },
+    {
+      "a": "f1-left",
+      "b": "room-101",
+      "kind": "corridor"
+    },
+    {
+      "a": "f1-right",
+      "b": "room-108",
+      "kind": "corridor"
+    },
+    {
+      "a": "f2-left",
+      "b": "f2-midleft",
+      "kind": "corridor"
+    },
+    {
+      "a": "f2-midleft",
+      "b": "f2-center",
+      "kind": "corridor"
+    },
+    {
+      "a": "f2-center",
+      "b": "f2-midright",
+      "kind": "corridor"
+    },
+    {
+      "a": "f2-midright",
+      "b": "f2-right",
+      "kind": "corridor"
+    },
+    {
+      "a": "f2-center",
+      "b": "f2-junction",
+      "kind": "corridor"
+    },
+    {
+      "a": "f2-junction",
+      "b": "f2-lobby",
+      "kind": "corridor"
+    },
+    {
+      "a": "f2-junction",
+      "b": "f2-lift-entry",
+      "kind": "corridor"
+    },
+    {
+      "a": "f2-lift-entry",
+      "b": "f2-lift",
+      "kind": "corridor"
+    },
+    {
+      "a": "f2-junction",
+      "b": "f2-stairs-entry",
+      "kind": "corridor"
+    },
+    {
+      "a": "f2-stairs-entry",
+      "b": "f2-stairs",
+      "kind": "corridor"
+    },
+    {
+      "a": "f2-left",
+      "b": "room-203",
+      "kind": "corridor"
+    },
+    {
+      "a": "f2-midleft",
+      "b": "room-210",
+      "kind": "corridor"
+    },
+    {
+      "a": "f2-midright",
+      "b": "room-201",
+      "kind": "corridor"
+    },
+    {
+      "a": "f2-right",
+      "b": "room-202",
+      "kind": "corridor"
+    },
+    {
+      "a": "f1-lift",
+      "b": "f2-lift",
+      "kind": "lift"
+    },
+    {
+      "a": "f1-stairs",
+      "b": "f2-stairs",
+      "kind": "stairs"
+    },
+    {
+      "a": "f3-left",
+      "b": "f3-midleft",
+      "kind": "corridor"
+    },
+    {
+      "a": "f3-midleft",
+      "b": "f3-center",
+      "kind": "corridor"
+    },
+    {
+      "a": "f3-center",
+      "b": "f3-midright",
+      "kind": "corridor"
+    },
+    {
+      "a": "f3-midright",
+      "b": "f3-right",
+      "kind": "corridor"
+    },
+    {
+      "a": "f3-center",
+      "b": "f3-junction",
+      "kind": "corridor"
+    },
+    {
+      "a": "f3-junction",
+      "b": "f3-lobby",
+      "kind": "corridor"
+    },
+    {
+      "a": "f3-junction",
+      "b": "f3-lift-entry",
+      "kind": "corridor"
+    },
+    {
+      "a": "f3-lift-entry",
+      "b": "f3-lift",
+      "kind": "corridor"
+    },
+    {
+      "a": "f3-junction",
+      "b": "f3-stairs-entry",
+      "kind": "corridor"
+    },
+    {
+      "a": "f3-stairs-entry",
+      "b": "f3-stairs",
+      "kind": "corridor"
+    },
+    {
+      "a": "f3-left",
+      "b": "room-305",
+      "kind": "corridor"
+    },
+    {
+      "a": "f3-midleft",
+      "b": "room-301",
+      "kind": "corridor"
+    },
+    {
+      "a": "f3-midright",
+      "b": "room-302",
+      "kind": "corridor"
+    },
+    {
+      "a": "f3-right",
+      "b": "room-306",
+      "kind": "corridor"
+    },
+    {
+      "a": "f2-lift",
+      "b": "f3-lift",
+      "kind": "lift"
+    },
+    {
+      "a": "f2-stairs",
+      "b": "f3-stairs",
+      "kind": "stairs"
+    },
+    {
+      "a": "entrance",
+      "b": "f1-lobby",
+      "kind": "corridor"
+    }
+  ],
+  "rules": [
+    {
+      "id": "registration",
+      "title": "Bemorni qabul qilish",
+      "text": "Ism-familiya tasdiqlanadi. Qabul maqsadi, mavjud allergiya va doimiy dorilar haqida xodimga ayting."
+    },
+    {
+      "id": "queue",
+      "title": "Navbat va shoshilinch holat",
+      "text": "Oddiy qabul navbat asosida. Hayotga xavfli belgilar bo‘lsa navbat kutmasdan xodimni chaqiring yoki 103 ga qo‘ng‘iroq qiling."
+    },
+    {
+      "id": "consent",
+      "title": "Rozilik va shaxsiy ma’lumotlar",
+      "text": "Yuzni ro‘yxatga olish ixtiyoriy rozilik bilan amalga oshiriladi. Rozilik bermagan bemorni xodim muqobil usulda ro‘yxatdan o‘tkazadi."
+    },
+    {
+      "id": "privacy",
+      "title": "Maxfiylik",
+      "text": "Bemor suratlari, aloqa ma’lumotlari va shikoyatlari boshqalarga oshkor qilinmaydi. Ruxsatsiz suratga yoki ovozga olmang."
+    },
+    {
+      "id": "infection",
+      "title": "Infeksiya profilaktikasi",
+      "text": "Qo‘l gigiyenasiga rioya qiling. Yo‘tal yoki isitma bo‘lsa registraturaga xabar bering va xodim ko‘rsatmasiga amal qiling."
+    },
+    {
+      "id": "medicine",
+      "title": "Dorilar bilan muomala",
+      "text": "Allergiya, homiladorlik va qabul qilayotgan dorilarni shifokorga ayting. O‘zboshimchalik bilan antibiotik, ukol yoki boshqa bemorning dorisini qabul qilmang."
+    },
+    {
+      "id": "accessibility",
+      "title": "Qulay harakatlanish",
+      "text": "Lift va yo‘laklarni bo‘sh qoldiring. Nogironlik aravachasi yoki hamrohlik kerak bo‘lsa registratura xodimidan yordam so‘rang."
+    },
+    {
+      "id": "children",
+      "title": "Bolalar va hamrohlar",
+      "text": "Bolalar hamroh bilan bo‘lsin. Dorilar, chiqindilar va tibbiy jihozlarga tegmang; bolani qarovsiz qoldirmang."
+    },
+    {
+      "id": "tests",
+      "title": "Tahlil va tekshiruv",
+      "text": "Tahlilga tayyorgarlik har bir tekshiruv uchun alohida. Och kelish yoki dorini to‘xtatish haqida faqat xodim bergan ko‘rsatmaga amal qiling."
+    },
+    {
+      "id": "visitors",
+      "title": "Tashrif va osoyishtalik",
+      "text": "Tashrif tartibi va hamrohlar sonini bo‘lim xodimi bilan kelishing. Telefon ovozini pasaytiring, chekmang va chiqish yo‘llarini to‘smang."
+    },
+    {
+      "id": "questions",
+      "title": "Savol va tushuntirish",
+      "text": "Tashxis, tekshiruv, dori va muolaja haqida tushunmagan joyingizni shifokordan so‘rang. RoboMed yordamchi; davolash qarorini shifokor beradi."
+    },
+    {
+      "id": "demo",
+      "title": "Namuna loyihasi",
+      "text": "Bu ro‘yxat va xarita namunaviy. Haqiqiy shifoxona mas’uli xonalar, telefonlar, yo‘llar va ichki tartibni tekshirib tasdiqlashi kerak."
+    }
+  ]
+}

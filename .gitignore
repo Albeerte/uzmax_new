@@ -40,6 +40,8 @@ uzmax_server/data/faces/
 uzmax_server/data/insightface/
 uzmax_server/data/hospital_robot.db
 uzmax_server/data/doctor_queue.json
+uzmax_server/data/hospital_config.json
+uzmax_server/data/medicine_cache/
 uzmax_server/data/*.bak
 uzmax_server/data/register_faces/*
 !uzmax_server/data/register_faces/registry.example.json

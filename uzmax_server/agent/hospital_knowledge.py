@@ -1,0 +1,277 @@
+"""Local, source-backed hospital information; no LLM or queue side effects."""
+from collections import deque
+import json
+from pathlib import Path
+import re
+
+CONFIG_DIR = Path(__file__).resolve().parents[1] / 'config'
+
+
+def clean(text):
+    text = str(text or '').lower()
+    text = re.sub(r"['‘’ʻʼ`´]", '', text)
+    return re.sub(r'\s+', ' ', text).strip()
+
+
+def has(text, words):
+    return any(clean(word) in text for word in words)
+
+
+class HospitalKnowledge:
+    def __init__(self, config_path=None):
+        self.path = Path(config_path or CONFIG_DIR/'hospital.json')
+        self.config = json.loads(self.path.read_text(encoding='utf-8-sig'))
+        self.validate(self.config)
+        self.medical = json.loads((CONFIG_DIR/'medical_reference.json').read_text(encoding='utf-8'))
+
+    @staticmethod
+    def validate(config):
+        if not isinstance(config, dict) or not isinstance(config.get('is_demo'), bool):
+            raise ValueError('Shifoxona konfiguratsiyasida is_demo belgisi kerak.')
+        if not config.get('doctors') or not config.get('rooms') or not config.get('floors'):
+            raise ValueError('Shifokor, xona va qavatlar ro‘yxati bo‘sh bo‘lmasin.')
+        if not isinstance(config.get('name'),str) or not config['name'].strip():
+            raise ValueError('Shifoxona nomini kiriting.')
+        floors={floor['id'] for floor in config['floors']}
+        if len(floors)!=len(config['floors']) or not all(isinstance(floor,int) and floor>0 for floor in floors):
+            raise ValueError('Qavat IDlari yagona musbat butun son bo‘lsin.')
+        if not all(isinstance(rule.get('title'),str) and isinstance(rule.get('text'),str) for rule in config.get('rules',[])):
+            raise ValueError('Qoidalar sarlavha va matndan iborat bo‘lsin.')
+        clinic_phone=str(config.get('phone') or '').strip()
+        if clinic_phone and not re.fullmatch(r'\+?[0-9 ()-]{7,25}',clinic_phone):
+            raise ValueError('Registratura telefoni noto‘g‘ri.')
+        nodes = {item['id']: item for item in config.get('nodes', [])}
+        if config.get('robot_location', {}).get('node') not in nodes:
+            raise ValueError('Robot joylashuvi xaritadagi mavjud nuqta bo‘lishi kerak.')
+        if len(nodes) != len(config.get('nodes', [])):
+            raise ValueError('Xarita nuqta IDlari takrorlanmasin.')
+        for node in nodes.values():
+            if not all(isinstance(node.get(key), (int, float)) for key in ('x','y','floor')):
+                raise ValueError('Xarita koordinatalari raqam bo‘lishi kerak.')
+            if not (0 <= node['x'] <= 1000 and 0 <= node['y'] <= 560):
+                raise ValueError('Xarita koordinatalari 1000×560 maydon ichida bo‘lsin.')
+            if node['floor'] not in floors:
+                raise ValueError('Xarita qavati mavjud bo‘lsin.')
+        if config['robot_location'].get('floor') != nodes[config['robot_location']['node']]['floor']:
+            raise ValueError('Robotning qavati xaritaga mos bo‘lsin.')
+        rooms = {str(room['id']): room for room in config.get('rooms', [])}
+        if len(rooms) != len(config.get('rooms', [])):
+            raise ValueError('Xona raqamlari takrorlanmasin.')
+        for room in rooms.values():
+            if room.get('node') not in nodes:
+                raise ValueError('Xona xaritada topilmadi.')
+            if room.get('floor') != nodes[room['node']]['floor']:
+                raise ValueError('Xona qavati xaritaga mos bo‘lsin.')
+            if not all(isinstance(room.get(key),(int,float)) for key in ('x','y','width','height')):
+                raise ValueError('Xona o‘lchamlari raqam bo‘lsin.')
+            if not (0 <= room['x'] < 1000 and 0 <= room['y'] < 560 and
+                    20 <= room['width'] <= 1000-room['x'] and 20 <= room['height'] <= 560-room['y']):
+                raise ValueError('Xona xarita chegarasidan chiqmasin.')
+        ids = set()
+        for doctor in config.get('doctors', []):
+            if not all(isinstance(doctor.get(key),str) and doctor[key].strip() for key in ('name','specialty')):
+                raise ValueError('Shifokor ismi va mutaxassisligini kiriting.')
+            if not isinstance(doctor.get('id'), int) or doctor['id'] in ids:
+                raise ValueError('Shifokor IDlari yagona butun son bo‘lsin.')
+            ids.add(doctor['id'])
+            room = str(doctor.get('room','')).split('-')[0]
+            if room not in rooms or doctor.get('floor') != rooms[room]['floor']:
+                raise ValueError('Shifokor xona va qavati xaritaga mos bo‘lsin.')
+            if rooms[room].get('doctor_id') != doctor['id']:
+                raise ValueError('Xona shifokori IDsi mos bo‘lsin.')
+            phone = str(doctor.get('phone') or '').strip()
+            if phone and not re.fullmatch(r'\+?[0-9 ()-]{7,25}', phone):
+                raise ValueError('Telefon faqat raqam, +, qavs va tirelardan iborat bo‘lsin.')
+        adjacency = {key: [] for key in nodes}
+        for edge in config.get('edges', []):
+            if edge.get('a') not in nodes or edge.get('b') not in nodes:
+                raise ValueError('Yo‘l mavjud nuqtalarni ulashi kerak.')
+            if edge.get('kind') not in ('corridor','lift','stairs'):
+                raise ValueError('Yo‘l turi corridor, lift yoki stairs bo‘lsin.')
+            adjacency[edge['a']].append(edge['b'])
+            adjacency[edge['b']].append(edge['a'])
+        reached = {config['robot_location']['node']}
+        pending = deque(reached)
+        while pending:
+            for next_node in adjacency[pending.popleft()]:
+                if next_node not in reached:
+                    reached.add(next_node)
+                    pending.append(next_node)
+        if any(room['node'] not in reached for room in rooms.values()):
+            raise ValueError('Barcha xonalarga robot joyidan yo‘l bo‘lishi kerak.')
+        if len(config.get('doctors', [])) > 100 or len(nodes)>1000:
+            raise ValueError('Konfiguratsiya hajmi juda katta.')
+
+    def save(self, data):
+        self.validate(data)
+        temporary = self.path.with_suffix('.json.partial')
+        self.path.parent.mkdir(parents=True,exist_ok=True)
+        temporary.write_text(json.dumps(data,ensure_ascii=False,indent=2)+'\n',encoding='utf-8')
+        temporary.replace(self.path)
+        self.config = data
+
+    def sources(self, ids):
+        return [source for source in self.medical['sources'] if source['id'] in ids]
+
+    def doctor(self, doctor_id):
+        return next((doctor for doctor in self.config['doctors'] if doctor['id']==doctor_id),self.config['doctors'][0])
+
+    def choose_doctor(self, text, context):
+        q = clean(text)
+        for room in self.config['rooms']:
+            if re.search(r'(?<!\d)'+re.escape(str(room['id']))+r'(?!\d)',q):
+                return self.doctor(room['doctor_id'])
+        if has(q,('qabul shifokor','reception doctor','врач первичного','registratura','shifoxona telefon','hospital phone')):
+            return self.doctor(1)
+        scored=[]
+        for doctor in self.config['doctors']:
+            score = 6 if clean(doctor['specialty']) in q else 0
+            if clean(doctor['name']) in q:
+                score += 8
+            elif any(len(part)>4 and part in q for part in clean(doctor['name']).split()):
+                score += 7
+            for keyword in doctor.get('keywords',[]):
+                word=clean(keyword)
+                if word not in {'qabul','shifokor','doktor','vrach','navbat','test','qon'} and word in q:
+                    score += 1
+            scored.append((score,doctor))
+        score, doctor=max(scored,key=lambda item:item[0])
+        return doctor if score else self.doctor(context.get('doctor_id',1))
+
+    def route(self, doctor_id, accessible=True, lang='uz-UZ'):
+        doctor=self.doctor(doctor_id)
+        room=next(room for room in self.config['rooms'] if room['doctor_id']==doctor['id'])
+        nodes={node['id']:node for node in self.config['nodes']}
+        start=self.config['robot_location']['node']; target=room['node']
+        adjacency={key:[] for key in nodes}
+        for edge in self.config['edges']:
+            if accessible and edge['kind']=='stairs':
+                continue
+            adjacency[edge['a']].append((edge['b'],edge))
+            adjacency[edge['b']].append((edge['a'],edge))
+        previous={start:None}; pending=deque([start])
+        while pending and target not in previous:
+            current=pending.popleft()
+            for next_node, edge in adjacency[current]:
+                if next_node not in previous:
+                    previous[next_node]=(current,edge)
+                    pending.append(next_node)
+        if target not in previous:
+            raise ValueError('Tanlangan xona uchun mos yo‘l topilmadi. Xodimdan yordam so‘rang.')
+        path=[target]; edges=[]
+        while previous[path[-1]] is not None:
+            parent, edge=previous[path[-1]]
+            path.append(parent); edges.append(edge)
+        path.reverse(); edges.reverse()
+        floor=room['floor']
+        side='chap' if room['x']<450 else 'o‘ng'
+        if lang=='en-US':
+            steps=['From the main entrance, follow the central corridor.']
+            if floor!=nodes[start]['floor']: steps.append(f'Take the lift to floor {floor}.')
+            steps.append(f'Follow the highlighted route to room {room["id"]}.')
+        elif lang=='ru-RU':
+            steps=['От главного входа пройдите в центральный коридор.']
+            if floor!=nodes[start]['floor']: steps.append(f'Поднимитесь на лифте на этаж {floor}.')
+            steps.append(f'Следуйте выделенному маршруту в кабинет {room["id"]}.')
+        else:
+            steps=['Asosiy kirishdan markaziy yo‘lakka o‘ting.']
+            if floor!=nodes[start]['floor']: steps.append(f'Lift orqali {floor}-qavatga ko‘tariling.')
+            steps.append(f'Xaritada ajratilgan {side} yo‘nalish bo‘ylab {room["id"]}-xonaga boring.')
+        return dict(is_demo=self.config['is_demo'],origin=nodes[start],target=dict(room=str(room['id']),floor=floor,doctor_id=doctor['id']),
+                    path=[nodes[key] for key in path],edges=edges,floors=list(dict.fromkeys(nodes[key]['floor'] for key in path)),instructions=steps,accessible=accessible)
+
+    def emergency(self, text):
+        q=clean(text)
+        danger=('nafas olmayap','nafas ololmay','hushsiz','hushdan ket','qattiq qon','qon ketmoqda','qon toxtamay',
+                'nutqim buz','nutqi buz','qolim kuchsiz','yuzim qiyshay','kokragim juda','yurak xuruji','insult',
+                'zahar ich','kimyoviy modda ich','not breathing','cannot breathe','unconscious','severe chest pain',
+                'не дышит','без сознания','инсульт','сильная боль в груди',
+                'zaharlanish','dori kop ich','dorini kop ich','overdose','отравлен','передозиров')
+        sudden_headache=has(q,('boshim','bosh og','headache')) and has(q,('birdan','tosatdan','sudden')) and has(q,('juda qattiq','juda kuchli','extremely','worst'))
+        medicine_overdose=has(q,('paratsetamol','paracetamol','ibuprofen','dori')) and has(q,('kop ichdim','kop ichib','ortiqcha ich','me yordan ortiq','too much'))
+        headache_red_flag=has(q,('boshim','bosh og','headache')) and has(q,('boynim qot','korishim yoqoldi','gapira olmay','falaj','stiff neck','lost vision'))
+        return has(q,danger) or sudden_headache or medicine_overdose or headache_red_flag
+
+    def respond(self, text, context, lang='uz-UZ', person_name=''):
+        q=clean(text)
+        if not q: return None
+        lang=lang if lang in ('uz-UZ','ru-RU','en-US') else 'uz-UZ'
+        doctor=self.choose_doctor(q,context)
+        prefix={'uz-UZ':'Namunaviy shifoxonada: ','en-US':'In the demo hospital: ','ru-RU':'В демонстрационной больнице: '}[lang] if self.config['is_demo'] else ''
+        def result(intent,reply,**extra):
+            return dict(intent=intent,reply=reply,is_demo=self.config['is_demo'],sources=[],**extra)
+        if self.emergency(q):
+            card=next((card for card in self.medical['first_aid'] if card['emergency'] and has(q,card['keywords'])),None)
+            reply={'uz-UZ':'Navbat kutmang. Darhol yoningizdagi xodimni chaqiring yoki 103 ga qo‘ng‘iroq qiling.',
+                   'en-US':'Do not wait in the queue. Call nearby medical staff or dial 103 immediately.',
+                   'ru-RU':'Не ждите очереди. Немедленно позовите медперсонал или звоните 103.'}[lang]
+            if card and lang=='uz-UZ': reply+=' '+' '.join(card['steps']+card['avoid'])
+            answer=result('emergency',reply,first_aid=card)
+            answer['sources']=self.sources(card['source_ids'] if card else ['headache','uz_103'])
+            return answer
+        medicine=next((item for item in self.medical['medicines'] if any(
+            re.search(r'(?<!\w)'+re.escape(clean(alias))+r'(?:ni|ning|ga|dan|lar)?(?!\w)',q) for alias in item['aliases'])),None)
+        if medicine or has(q,('dori','dorilar','zararsiz','medicine','medication','лекарств')):
+            if medicine:
+                reply=medicine['name']+': '+medicine['summary']+' '+medicine['warnings'][0]+' Yosh, allergiya va boshqa dorilarni hisobga olib, farmatsevt yoki shifokor bilan aniqlashtiring.'
+            else:
+                reply='Hamma uchun mutlaqo zararsiz dori yo‘q. Dori nomini ayting: qo‘llanilishi va muhim ehtiyot choralarini ko‘rsataman. O‘zbekistondagi ro‘yxatdan o‘tish va retsept holatini Dorilar bo‘limidagi rasmiy reyestrdan tekshirish mumkin.'
+            if lang=='en-US': reply='No medicine is risk-free for everyone. Use the Medicines section to check the official Uzbekistan registry. A pharmacist or clinician must consider age, allergies, pregnancy and other medicines; I do not prescribe a personal dose.'
+            if lang=='ru-RU': reply='Полностью безвредных для всех лекарств нет. В разделе «Dorilar» доступен официальный реестр Узбекистана. Учитывайте возраст, аллергию, беременность и другие препараты; индивидуальную дозу назначает специалист.'
+            answer=result('medicine',reply,medicine=medicine)
+            answer['sources']=self.sources(medicine['source_ids'] if medicine else ['uz_registry','uz_rx','uz_antibiotics'])
+            return answer
+        first_aid=next((card for card in self.medical['first_aid'] if has(q,card['keywords'])),None)
+        if has(q,('birinchi yordam','first aid','первая помощь')) or (first_aid and first_aid['id']!='headache'):
+            if not first_aid:
+                return result('first_aid','Avval joy xavfsizligini tekshiring. Hayotga xavf bo‘lsa 103 va yoningizdagi xodimni chaqiring. Qanday holat yuz berdi?',first_aid=None)
+            card=first_aid
+            reply=card['title']+': '+' '.join(card['steps'])+' '+' '.join(card['avoid'])
+            answer=result('first_aid',reply,first_aid=card)
+            answer['sources']=self.sources(card['source_ids'])
+            return answer
+        if has(q,('qoida','qoidalar','ichki tartib','tashrif','rozilik','maxfiylik','hospital rules','правила','конфиденциаль')):
+            return result('rules','Namunaviy tartib: qabul uchun ro‘yxatdan o‘ting, navbatga rioya qiling, xodimga allergiya va doimiy dorilar haqida ayting. Shoshilinch alomatlarda navbat kutmang. To‘liq ichki tartib Qoidalar bo‘limida.',rules=self.config['rules'])
+        if person_name and has(q,('ism familiya','ism-familiya')) and has(q,('beraman','aytaman','qabul qiling')):
+            return result('clarify',f'{person_name}, siz ro‘yxatdan o‘tgansiz. Qabul o‘zingiz uchunmi yoki boshqa bemorning ism-familiyasini bermoqchimisiz?')
+        if has(q,('telefon','kontakt','phone','contact','телефон','номер телефон')) or (has(q,('nomer','raqamini')) and not has(q,('navbat','очеред','queue'))):
+            context['doctor_id']=doctor['id']
+            contact=doctor.get('phone') or (self.config.get('phone') if doctor['id']==1 else None)
+            if lang=='en-US': reply=f'{doctor["name"]}: '+(f'phone {contact}.' if contact else 'No verified phone number has been entered. Please ask reception.')
+            elif lang=='ru-RU': reply=f'{doctor["name"]}: '+(f'телефон {contact}.' if contact else 'Проверенный телефон не указан. Уточните в регистратуре.')
+            else: reply=f'{doctor["name"]} uchun '+(f'telefon: {contact}.' if contact else 'telefon raqami kiritilmagan. Uni registratura xodimidan aniqlashtiring.')
+            return result('contact',prefix+reply,doctor=doctor,route=self.route(doctor['id'],lang=lang))
+        if has(q,('xarita','qaysi xona','qaysi xonada','qayerda','qanday bor','qanday yet','qavat','yol korsat','map','directions','which room','how do i get','где кабинет','как пройти','карта')):
+            context['doctor_id']=doctor['id']
+            route=self.route(doctor['id'],lang=lang)
+            return result('route',prefix+doctor['name']+f' — {doctor["floor"]}-qavat, {doctor["room"]}. '+' '.join(route['instructions']),doctor=doctor,route=route)
+        queue_question=has(q,('navbat','qabulga','queue','очеред')) and has(q,('qancha','nechanchi','kut','nomer','raqam','how long','position','сколько'))
+        if queue_question:
+            return result('queue_status','Faol navbatingiz va taxminiy kutish vaqtini tekshiraman.',doctor=doctor)
+        booking=has(q,('yozing','yozib','yozil','navbatga ol','navbatga qosh','royxatga ol','qabul qiling','book me','join queue','запишите','записаться'))
+        if context.get('offered_queue') and q in ('ha','mayli','albatta','ha albatta','yozing','yes','да'):
+            booking=True
+        if booking:
+            context['doctor_id']=doctor['id']
+            return result('booking_request','',doctor=doctor,route=self.route(doctor['id'],lang=lang),action='book')
+        doctor_question=has(q,('doktor','shifokor','terapevt','qabul','doctor','physician','врач'))
+        known_symptom=first_aid is not None or any(has(q,doctor.get('keywords',[])) for doctor in self.config['doctors'] if doctor['id']!=1)
+        if doctor_question or known_symptom:
+            context['doctor_id']=doctor['id']
+            context['offered_queue']=not (first_aid and first_aid['id']=='headache')
+            if lang=='en-US': reply=f'For an initial assessment, see {doctor["specialty"]}: {doctor["name"]}, floor {doctor["floor"]}, room {doctor["room"]}. Would you like to join the queue?'
+            elif lang=='ru-RU': reply=f'Для первичного осмотра: {doctor["specialty"]}, {doctor["name"]}, этаж {doctor["floor"]}, кабинет {doctor["room"]}. Записать вас в очередь?'
+            else:
+                reply=f'Dastlabki ko‘rik uchun {doctor["specialty"]}: {doctor["name"]}, {doctor["floor"]}-qavat, {doctor["room"]}.'
+                if first_aid and first_aid['id']=='headache': reply+=' Suv ichib, tinch joyda dam oling. Og‘riq qachondan beri bor?'
+                else: reply+=' Qabul navbatiga yozilishni xohlaysizmi?'
+            answer=result('doctor',prefix+reply,doctor=doctor,route=self.route(doctor['id'],lang=lang))
+            if first_aid: answer['sources']=self.sources(first_aid['source_ids'])
+            return answer
+        return None
+
+    def system_context(self):
+        return ('Shifoxona faktlarini faqat shu bazadan oling. Telefon yo‘q bo‘lsa kiritilmagan deb ayting; uydirmang. '
+                'is_demo=true bo‘lsa xarita va xonalar namunaviyligini ayting. Dorini mutlaqo zararsiz deb atamang, individual retsept yoki doza yozmang. '
+                'Dori holati rasmiy O‘zbekiston reyestrida tekshiriladi. Shoshilinch belgida 103 va xodim, oddiy navbat emas. '
+                +json.dumps(dict(name=self.config['name'],is_demo=self.config['is_demo'],robot_location=self.config['robot_location'],doctors=self.config['doctors']),ensure_ascii=False))

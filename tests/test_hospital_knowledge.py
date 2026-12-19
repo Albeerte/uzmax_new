@@ -1,0 +1,111 @@
+"""Hospital answers remain useful without an LLM and never invent medical facts."""
+import copy
+import json
+from pathlib import Path
+import sys
+import tempfile
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0,str(ROOT/'uzmax_server'))
+from agent.hospital_knowledge import HospitalKnowledge
+
+
+class HospitalKnowledgeTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.path = Path(self.temp.name)/'hospital.json'
+        self.path.write_bytes((ROOT/'uzmax_server/config/hospital.json').read_bytes())
+        self.kb = HospitalKnowledge(self.path)
+        self.context = {}
+
+    def test_headache_phone_and_directions_are_distinct_and_keep_context(self):
+        doctor = self.kb.respond("biroz boshim ogʻriyapti qaysi doktorga borishim kerak",self.context)
+        self.assertEqual(doctor['intent'],'doctor')
+        self.assertEqual(doctor['doctor']['id'],5)
+        self.assertIn('Terapevt',doctor['reply'])
+        contact = self.kb.respond("telefon nomerini bersang",self.context)
+        self.assertEqual(contact['intent'],'contact')
+        self.assertEqual(contact['doctor']['id'],5)
+        self.assertIn('kiritilmagan',contact['reply'])
+        self.assertNotEqual(doctor['reply'],contact['reply'])
+        route = self.kb.respond("u xonaga qanday boraman",self.context)
+        self.assertEqual(route['intent'],'route')
+        self.assertEqual(route['route']['origin']['id'],'entrance')
+        self.assertEqual(route['route']['target']['room'],'101')
+        self.assertTrue(route['route']['instructions'])
+
+    def test_explicit_reception_contact_overrides_previous_doctor_without_booking(self):
+        self.context['doctor_id'] = 5
+        result = self.kb.respond("qabul shifokorini telefon nomerini bersang",self.context)
+        self.assertEqual(result['intent'],'contact')
+        self.assertEqual(result['doctor']['id'],1)
+        self.assertNotEqual(result.get('action'),'book')
+        self.assertNotRegex(result['reply'],r'\+998\s*\d')
+
+    def test_all_doctors_have_accessible_demo_routes_from_floor_one_entrance(self):
+        self.assertTrue(self.kb.config['is_demo'])
+        self.assertEqual(self.kb.config['robot_location']['floor'],1)
+        for doctor in self.kb.config['doctors']:
+            route = self.kb.route(doctor['id'],accessible=True)
+            self.assertEqual(route['path'][0]['id'],'entrance')
+            self.assertEqual(route['path'][-1]['id'],'room-'+doctor['room'].split('-')[0])
+            self.assertTrue(route['is_demo'])
+            self.assertNotIn('stairs',[edge['kind'] for edge in route['edges']])
+            if doctor['floor']>1:
+                self.assertIn('lift',[edge['kind'] for edge in route['edges']])
+
+    def test_booking_intent_is_separate_from_wait_time_and_room_questions(self):
+        for text in ("navbatim nechanchi", "qabulga qancha kutaman", "qabul shifokori qaysi xonada"):
+            result = self.kb.respond(text,self.context)
+            self.assertNotEqual(result.get('action'),'book')
+        self.kb.respond("terapevtga bormoqchiman",self.context)
+        result = self.kb.respond("meni navbatga yozing",self.context)
+        self.assertEqual(result.get('action'),'book')
+        self.assertEqual(result['doctor']['id'],5)
+
+    def test_emergency_comes_before_queue_or_medicine_and_never_gives_a_dose(self):
+        result = self.kb.respond("boshim birdan juda qattiq ogʻridi, qoʻlim kuchsiz va nutqim buzildi",self.context)
+        self.assertEqual(result['intent'],'emergency')
+        self.assertIn('103',result['reply'])
+        self.assertNotEqual(result.get('action'),'book')
+        self.assertNotRegex(result['reply'],r'\d+\s*(?:mg|tabletka)')
+
+    def test_medicines_are_references_not_a_harmless_list_or_prescriptions(self):
+        result = self.kb.respond("insonlarga zarar qilmaydigan barcha dorilarni ayt",self.context)
+        self.assertEqual(result['intent'],'medicine')
+        self.assertIn('zararsiz',result['reply'].lower())
+        self.assertTrue(result['sources'])
+        result = self.kb.respond("paratsetamol haqida ayt",self.context)
+        self.assertEqual(result['intent'],'medicine')
+        self.assertTrue(result['medicine']['warnings'])
+        self.assertNotRegex(result['reply'],r'\d+\s*(?:mg|tabletka)')
+
+    def test_overdose_precedes_drug_reference_and_queue_number_is_not_a_phone(self):
+        result=self.kb.respond('paratsetamolni juda kop ichdim',self.context)
+        self.assertEqual(result['intent'],'emergency')
+        self.assertIn('103',result['reply'])
+        self.assertEqual(self.kb.respond('navbat nomerim qancha',self.context)['intent'],'queue_status')
+        self.assertEqual(self.kb.respond('Karimova qaysi xonada',self.context)['doctor']['id'],6)
+
+    def test_reception_with_name_offer_asks_who_the_visit_is_for(self):
+        result = self.kb.respond("qabul qiling ism familiyasini beraman",self.context,person_name='Solijonov Abduholiq')
+        self.assertEqual(result['intent'],'clarify')
+        self.assertIn('Solijonov Abduholiq',result['reply'])
+        self.assertNotEqual(result.get('action'),'book')
+
+    def test_configuration_changes_are_validated_and_persisted(self):
+        data = copy.deepcopy(self.kb.config)
+        data['doctors'][0]['phone'] = '+998 94 866 70 00'
+        self.kb.save(data)
+        reloaded = HospitalKnowledge(self.path)
+        self.assertEqual(reloaded.config['doctors'][0]['phone'],'+998 94 866 70 00')
+        invalid = copy.deepcopy(data)
+        invalid['robot_location']['node'] = 'missing-node'
+        with self.assertRaises(ValueError):
+            self.kb.save(invalid)
+        self.assertEqual(json.loads(self.path.read_text(encoding='utf-8')),data)
+
+
+if __name__=='__main__': unittest.main()

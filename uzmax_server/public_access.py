@@ -13,6 +13,7 @@ FORWARDING_HEADERS = {
 PUBLIC_READS = {
     "/", "/health", "/api/doctor/directory", "/api/doctor/queue",
     "/api/thermal", "/api/thermal/state",
+    "/api/hospital", "/api/hospital/route", "/api/medicines",
 }
 PUBLIC_POSTS = {
     "/api/faces/detect", "/api/faces/identify-local", "/api/faces/identify",

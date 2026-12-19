@@ -4,6 +4,8 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>RoboMed — Medical + Robot Control</title>
+  <link rel="stylesheet" href="/static/hospital.css?v=1">
+  <script src="/static/hospital.js?v=1" defer></script>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🤖</text></svg>">
 
   <style>
@@ -680,6 +682,7 @@
     </button>
     <button class="page-tab" id="tab-patients" onclick="showPage('patients')">Patients</button>
     <button class="page-tab" id="tab-doctors" onclick="showPage('doctors')">Doctors & Queue</button>
+    <button class="page-tab" id="tab-hospital" onclick="showPage('hospital')">Shifoxona & Xarita</button>
     <button class="page-tab" id="tab-settings" onclick="showPage('settings')">⚙️ Settings</button>
   </div>
 
@@ -1343,6 +1346,56 @@
 </div>
 
 
+<div class="page" id="page-hospital">
+  <header class="hospital-heading">
+    <div><h1 id="hospital-name">RoboMed shifoxona yo‘riqchisi</h1><p id="hospital-origin">RoboMed: 1-qavat, asosiy kirish eshigi oldi</p></div>
+    <a class="hospital-emergency" href="tel:103" aria-label="103 tez yordamga qo‘ng‘iroq qilish">Tez yordam · 103</a>
+  </header>
+  <div id="hospital-demo" class="hospital-notice">NAMUNAVIY SHIFOXONA · Haqiqiy shifoxona ma’lumotlarini operator kiritadi.</div>
+  <div class="hospital-tabs" id="hospital-tabs" role="tablist" aria-label="Shifoxona bo‘limlari">
+    <button class="btn btn-blue btn-sm" data-hospital-tab="map" role="tab" aria-selected="true">Xarita & Shifokorlar</button>
+    <button class="btn btn-ghost btn-sm" data-hospital-tab="rules" role="tab" aria-selected="false">Ichki tartib</button>
+    <button class="btn btn-ghost btn-sm" data-hospital-tab="aid" role="tab" aria-selected="false">Birinchi yordam</button>
+    <button class="btn btn-ghost btn-sm" data-hospital-tab="medicines" role="tab" aria-selected="false">Dorilar reyestri</button>
+    <button class="btn btn-ghost btn-sm" data-hospital-tab="edit" role="tab" aria-selected="false">Sozlash</button>
+  </div>
+  <section class="hospital-panel active" id="hospital-panel-map" role="tabpanel" aria-label="Xarita va shifokorlar">
+    <div class="hospital-map-grid">
+      <div class="hospital-map-card">
+        <div class="hospital-map-tools"><div class="hospital-floors" id="hospital-floors"></div><span style="font-size:12px;color:var(--muted)">Xonani tanlang → yo‘lni ko‘ring</span></div>
+        <div id="hospital-map"><p class="hospital-loading">Xarita yuklanmoqda…</p></div>
+        <div class="hospital-legend"><span>RoboMed / kirish</span><span>Tanlangan yo‘l</span><span>Lift orqali to‘siqsiz yo‘l</span></div>
+      </div>
+      <aside class="hospital-side" aria-label="Shifokorni tanlash">
+        <div class="hospital-selection" id="hospital-selection">Yo‘nalishni tanlang.</div>
+        <div class="hospital-doctor-list" id="hospital-doctor-list"></div>
+      </aside>
+    </div>
+  </section>
+  <section class="hospital-panel hospital-paper" id="hospital-panel-rules" role="tabpanel" aria-label="Ichki tartib"><div class="hospital-scroll" id="hospital-rules"></div></section>
+  <section class="hospital-panel hospital-paper" id="hospital-panel-aid" role="tabpanel" aria-label="Birinchi yordam"><div class="hospital-scroll" id="hospital-aid"></div></section>
+  <section class="hospital-panel" id="hospital-panel-medicines" role="tabpanel" aria-label="Dorilar reyestri">
+    <form class="hospital-toolbar" id="medicine-form"><input class="inp" id="medicine-search" maxlength="80" placeholder="Dori nomi yoki faol modda: paratsetamol…" aria-label="Dori nomi yoki faol modda"><button class="btn btn-blue" type="submit">Qidirish</button><a class="btn btn-ghost" href="https://uzpharm-control.uz/registry/drugs" target="_blank" rel="noopener noreferrer">Rasmiy manba ↗</a></form>
+    <p class="hospital-notice">Hamma uchun zararsiz dori yo‘q. Bu reyestr — retsept emas. Mahsulot kuchi qabul qilish dozasi emas. Yosh, allergiya, homiladorlik va boshqa dorilarni mutaxassis bilan tekshiring.</p>
+    <div id="medicine-results" class="hospital-paper"><p class="hospital-loading">Qidirish uchun dori nomini kiriting.</p></div>
+    <div class="hospital-footer"><div><strong id="medicine-count">Rasmiy reyestr</strong><p id="medicine-updated"></p></div><div><button class="btn btn-ghost btn-sm" id="medicine-previous" disabled>← Oldingi</button> <button class="btn btn-blue btn-sm" id="medicine-next" disabled>Keyingi →</button></div></div>
+  </section>
+  <section class="hospital-panel hospital-paper" id="hospital-panel-edit" role="tabpanel" aria-label="Shifoxona sozlamalari">
+    <div class="hospital-scroll">
+      <div class="hospital-form">
+        <label>Shifoxona nomi<input class="inp" id="hospital-edit-name" maxlength="160"></label>
+        <label>Registratura telefoni<input class="inp" id="hospital-edit-phone" placeholder="Haqiqiy telefon raqami"></label>
+        <label>Manzil<input class="inp" id="hospital-edit-address" maxlength="300"></label>
+        <label style="flex-direction:row;align-items:center"><input type="checkbox" id="hospital-edit-demo"> Namunaviy shifoxona (demo)</label>
+      </div>
+      <p style="font-size:12px;color:var(--muted)">Haqiqiy ism, mutaxassislik va telefonlarni kiriting. Xonalar, xarita va qoidalar uchun quyidagi JSON tahriridan foydalaning.</p>
+      <div style="overflow:auto"><table class="hospital-editor-table"><thead><tr><th>Shifokor</th><th>Mutaxassislik</th><th>Joylashuv</th><th>Telefon</th></tr></thead><tbody id="hospital-edit-doctors"></tbody></table></div>
+      <details><summary style="cursor:pointer;font-size:13px">Xarita, xonalar va qoidalarni tahrirlash (JSON)</summary><textarea class="inp" id="hospital-json" spellcheck="false" aria-label="Shifoxona konfiguratsiyasi JSON"></textarea><button class="btn btn-ghost" id="hospital-save-json">JSON o‘zgarishini saqlash</button></details>
+    </div>
+    <div class="hospital-map-tools"><span id="hospital-save-status" style="font-size:12px" role="status">O‘zgarishlarni faqat lokal operator saqlay oladi.</span><button class="btn btn-blue" id="hospital-save">Ma’lumotlarni saqlash</button></div>
+  </section>
+</div>
+
 <div class="page" id="page-settings">
   <div style="max-width:720px;margin:0 auto;display:flex;flex-direction:column;gap:16px;">
 
@@ -1450,6 +1503,7 @@ function showPage(name) {
   document.getElementById('tab-' + name).classList.add('active');
   if (name === 'patients') loadPatients();
   if (name === 'doctors') loadDoctorsQueue();
+  if (name === 'hospital') HospitalUI.load().catch(() => {});
 }
 
 function setMedicalView(name) {
@@ -2322,6 +2376,7 @@ function wsInit() {
   ws = new WebSocket(`${p}//${WS_ORIGIN}/ws/chat`);
 
   ws.onopen = () => {
+    globalThis.HospitalUI?.resetChat();
     setWS(true);
     activeKnownPersonId = null;
     faceIdentityRevision++;
@@ -2341,6 +2396,7 @@ function wsInit() {
     const m = JSON.parse(data);
     switch (m.type) {
       case 'registration_started':
+        HospitalUI.resetChat();
         resetRegistrationView(m.registration_id);
         document.getElementById('chat-box').textContent = '';
         if (!faceEnabled) chatMsg('ai', "Yangi bemorning yuzini olish uchun kamerani yoqing.");
@@ -2365,6 +2421,9 @@ function wsInit() {
         break;
       case 'queue_updated':
         if (document.getElementById('page-doctors')?.classList.contains('active')) loadDoctorsQueue(true);
+        break;
+      case 'hospital_guidance':
+        if (m.response_id === currentRespId) HospitalUI.onGuidance(m);
         break;
       case 'stt_partial':
         setSttPreview(m.text, 'partial');
@@ -2431,6 +2490,7 @@ function wsInit() {
           if (!getStreamText() && m.text) setStreamText(m.text);
           llmStreamDone = true;
           commitAssistantText();
+          HospitalUI.renderGuidance(m.response_id);
           if (ttsStreamEnded && !playingAudio && !audioQ.length && !browserSpeechSpeaking && !browserSpeechQueue.length) finishAssistantPlayback();
           if (document.getElementById('page-doctors')?.classList.contains('active')) loadDoctorsQueue(true);
         }
