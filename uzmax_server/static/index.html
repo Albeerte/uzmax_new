@@ -2074,6 +2074,9 @@ const SETTINGS_KEYS = [
   'OPENROUTER_API_KEY',
   'OPENROUTER_MODEL',
   'OPENROUTER_BASE_URL',
+  'OPENROUTER_MAX_TOKENS',
+  'OPENROUTER_HISTORY_TURNS',
+  'OPENROUTER_REASONING',
   'DEEPSEEK_MODEL',
   'DEEPSEEK_BASE_URL',
   'OPENAI_API_KEY',
@@ -2163,6 +2166,10 @@ function buildSettingsUI(){
               ['openrouter','OpenRouter'],['deepseek','DeepSeek'],['openai','OpenAI']])}
             ${fieldHtml('OPENROUTER_API_KEY','OpenRouter API key','sk-or-...', 'password')}
             ${fieldHtml('OPENROUTER_MODEL','OpenRouter model','openrouter/free')}
+            ${fieldHtml('OPENROUTER_MAX_TOKENS','Javob uzunligi — token limiti','256','number')}
+            ${fieldHtml('OPENROUTER_HISTORY_TURNS','Yuboriladigan oxirgi suhbat davrlari','4','number')}
+            ${providerSelectHtml('OPENROUTER_REASONING','OpenRouter reasoning',[
+              ['false','O‘chirilgan — tejamkor'],['true','Yoqilgan']])}
             ${fieldHtml('UZVOICE_API_KEY','UzVoice realtime API key','uzvc_...', 'password')}
             ${fieldHtml('YANDEX_API_KEY','Yandex SpeechKit API key','AQVN...', 'password')}
             ${fieldHtml('YANDEX_CATALOG_ID','Yandex catalog/folder ID','b1g...')}
@@ -2212,6 +2219,7 @@ function buildSettingsUI(){
           ${modelRow('GPT 4.1 nano','OPENAI_MODEL','gpt-4.1-nano','Set')}
           ${modelRow('DeepSeek Flash','DEEPSEEK_MODEL','deepseek-flash','Set')}
           ${modelRow('OpenRouter Free','OPENROUTER_MODEL','openrouter/free','Set')}
+          ${modelRow('Qwen3.7 Flash — tejamkor','OPENROUTER_MODEL','qwen/qwen3.7-flash','Set')}
           ${modelRow('DeepSeek V4 Pro','DEEPSEEK_MODEL','deepseek-v4-pro','Set')}
           ${modelRow('Uzbek v3 female','YANDEX_TTS_VOICE_UZ','yulduz','Uz voice')}
           ${modelRow('Uzbek v3 female','YANDEX_TTS_VOICE_UZ','zamira','Uz voice')}

@@ -161,6 +161,68 @@ class CloudSpeechTests(unittest.TestCase):
 
 
 class DeepSeekTests(unittest.IsolatedAsyncioTestCase):
+    async def test_history_character_cap_preserves_current_text_and_complete_tool_turn(self):
+        from agent.llm import OpenAIClient
+        llm=OpenAIClient.__new__(OpenAIClient)
+        messages=[{'role':'system','content':'all medical rules'},
+                  {'role':'user','content':'older question'},
+                  {'role':'assistant','content':'x'*1500},
+                  {'role':'user','content':'latest question ' + 'y'*1200},
+                  {'role':'assistant','content':None,'tool_calls':[{'id':'tool-1'}]},
+                  {'role':'tool','tool_call_id':'tool-1','content':'room 101'}]
+        with patch.dict(os.environ,{'OPENROUTER_HISTORY_TURNS':'4','OPENROUTER_HISTORY_CHARS':'1000'}):
+            sent=llm._openrouter_messages(messages)
+        self.assertEqual(sent,[messages[0],*messages[3:]])
+        self.assertEqual(sent[1]['content'],messages[3]['content'])
+
+    async def test_openrouter_history_keeps_system_latest_turn_and_tool_integrity(self):
+        from agent.llm import OpenAIClient
+        with patch.dict(os.environ, {'UZMAX_OFFLINE':'0','ROBOT_BRAIN_URL':'',
+                'LLM_PROVIDER':'openrouter','OPENROUTER_API_KEY':'test-openrouter',
+                'OPENROUTER_HISTORY_TURNS':'2'}):
+            llm=OpenAIClient()
+            try:
+                messages=[{'role':'system','content':'Keep the medical instructions.'}]
+                for i in range(6):
+                    messages.extend([{'role':'user','content':f'question-{i}'},
+                                     {'role':'assistant','content':f'answer-{i}'}])
+                messages.append({'role':'user','content':'my current question'})
+                saved=[dict(item) for item in messages]
+                call=SimpleNamespace(id='call-1',function=SimpleNamespace(name='lookup',arguments='{}'))
+                create=AsyncMock(side_effect=[
+                    SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(content=None,tool_calls=[call]))]),
+                    SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(content='Ready.',tool_calls=[]))]),
+                ])
+                llm.client.chat.completions.create=create
+                executor=AsyncMock(return_value={'room':'101'})
+                reply=''.join([part async for part in llm.get_response_stream(messages,tools=[{'type':'function'}],tool_executor=executor)])
+                sent=create.call_args_list[0].kwargs['messages']
+                self.assertNotIn('question-0',[m.get('content') for m in sent if isinstance(m,dict)])
+                self.assertEqual(sent[0],saved[0])
+                self.assertEqual([m['content'] for m in sent if isinstance(m,dict) and m.get('role')=='user'],
+                                 ['question-5','my current question'])
+                self.assertEqual(messages,saved)
+                self.assertIn('"room": "101"',create.call_args.kwargs['messages'][-1]['content'])
+                self.assertEqual(reply,'Ready.')
+                executor.assert_awaited_once_with('lookup',{})
+            finally:
+                await llm.aclose()
+
+    async def test_openrouter_economy_options_disable_reasoning_and_bound_output(self):
+        from agent.llm import OpenAIClient
+        with patch.dict(os.environ, {'UZMAX_OFFLINE':'0','ROBOT_BRAIN_URL':'',
+                'LLM_PROVIDER':'openrouter','OPENROUTER_API_KEY':'test-openrouter',
+                'OPENROUTER_MODEL':'qwen/qwen3.7-flash','OPENROUTER_MAX_TOKENS':'256',
+                'OPENROUTER_REASONING':'false'}):
+            llm=OpenAIClient()
+            try:
+                options=llm._request_options()
+                self.assertEqual(options['max_tokens'],256)
+                self.assertEqual(options.get('extra_body',{}).get('reasoning'),{'enabled':False})
+                self.assertEqual(llm.model,'qwen/qwen3.7-flash')
+            finally:
+                await llm.aclose()
+
     async def test_explicit_openai_selection_uses_its_own_key(self):
         from agent.llm import OpenAIClient
         with patch.dict(os.environ, {'UZMAX_OFFLINE':'0','ROBOT_BRAIN_URL':'',

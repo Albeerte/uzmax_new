@@ -25,7 +25,7 @@ cat VERSION
 bash INSTALL_RPI5_CLOUD.sh
 ```
 
-`VERSION` kamida `2026.12.19.7` bo‘lsin. Installer yangi audio/video/USB guruh ruxsatlarini qo‘shgan bo‘lsa, keyingi bosqichdan oldin reboot qiling:
+`VERSION` kamida `2026.12.19.8` bo‘lsin. Installer yangi audio/video/USB guruh ruxsatlarini qo‘shgan bo‘lsa, keyingi bosqichdan oldin reboot qiling:
 
 ```bash
 sudo reboot
@@ -50,7 +50,10 @@ settings = {
     'STT_PROVIDER': 'uzvoice',
     'TTS_PROVIDER': 'uzvoice',
     'LLM_PROVIDER': 'openrouter',
-    'OPENROUTER_MODEL': 'openrouter/free',
+    'OPENROUTER_MODEL': 'qwen/qwen3.7-flash',
+    'OPENROUTER_MAX_TOKENS': '256',
+    'OPENROUTER_REASONING': 'false',
+    'OPENROUTER_HISTORY_TURNS': '4',
     'OPENROUTER_BASE_URL': 'https://openrouter.ai/api/v1',
     'UZVOICE_API_BASE_URL': 'https://xabarnavis.uz/uzvoicelab/api/v1',
     'UZVOICE_REALTIME_URL': 'https://xabarnavis.uz/uzvoicelab/api/v1/realtime',
@@ -81,7 +84,7 @@ API sinovida `tts`, `stt`, `llm` va umumiy `ok` qiymatlari `true` bo‘lsin. U h
 bash START_RPI5_CLOUD.sh --port 1324
 ```
 
-Pi’ning o‘zidagi Chromium’da **http://127.0.0.1:1324/** ni oching. Mikrofon va kameraga ruxsat bering. Settings’da STT = UzVoiceLab, TTS = Fotima hamshira, LLM = OpenRouter va model = `openrouter/free` ekanini tekshiring. Brauzer eski bo‘lsa `Ctrl+F5` bosing. Server ishlayotgan terminalni ochiq qoldiring; to‘xtatish uchun `Ctrl+C`.
+Pi’ning o‘zidagi Chromium’da **http://127.0.0.1:1324/** ni oching. Mikrofon va kameraga ruxsat bering. Settings’da STT = UzVoiceLab, TTS = Fotima hamshira, LLM = OpenRouter va model = `qwen/qwen3.7-flash` ekanini tekshiring. Yuqoridagi kod foydalanuvchi tanlagan pullik tejamkor modelni o‘rnatadi; bepul yo‘l kerak bo‘lsa modelni `openrouter/free` qilib saqlang. Brauzer eski bo‘lsa `Ctrl+F5` bosing. Server ishlayotgan terminalni ochiq qoldiring; to‘xtatish uchun `Ctrl+C`.
 
 ## 4. Keyingi safar ishga tushirish
 

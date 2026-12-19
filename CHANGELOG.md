@@ -1,5 +1,14 @@
 # RoboMed changes
 
+## v2026.12.19.8 — 2026-12-19
+
+- Added a Qwen3.7 Flash preset and configurable OpenRouter output limit, history turns and reasoning toggle. Current private setup selects `qwen/qwen3.7-flash`, 256 output tokens, four recent turns and reasoning disabled. The public default remains `openrouter/free` unless a paid model is explicitly selected.
+- Bound prior history by complete user turns and 12,000 characters; preserve system instructions, current input and current tool results. These are history controls, not a guaranteed total input-token or monthly spend cap.
+- Fixed read-only registration/booking checks accidentally advancing nested headache context; the duration answer now asks the next symptom question exactly once.
+- Verified Qwen STT/LLM/TTS API round-trip and real RoboMed synthetic voice flow: eight partials, final text, Qwen reply and 663,552 Fotima PCM bytes at 22,050 Hz, without errors. Physical microphone/speaker and RPi hardware remain unverified.
+- Provider model pricing and reasoning support were checked against OpenRouter. Current key has a $2 non-resetting cap; no account budget settings were changed. UzVoice charges are separate.
+- Passed 125 Python tests, 12 JavaScript tests, provider/economy setting save/load checks and responsive layouts. Live headache follow-up text and Fotima audio were verified after restarting the app.
+
 ## v2026.12.19.7 — 2026-12-19
 
 - Fixed repeated headache-onset questions: reported duration is kept in each chat's context, acknowledged, and followed by a different question.

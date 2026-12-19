@@ -80,6 +80,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from dotenv import load_dotenv
 
 from agent.local_config import offline_enabled, local_voice_enabled, model_root
+from copy import deepcopy
 from agent.llm import OpenAIClient, safe_error, cloud_service_issue
 from agent.face_encoder import FaceEncoder
 from agent.face_store import FaceVectorStore
@@ -443,6 +444,9 @@ SETTINGS_KEYS = [
     "OPENROUTER_API_KEY",
     "OPENROUTER_MODEL",
     "OPENROUTER_BASE_URL",
+    "OPENROUTER_MAX_TOKENS",
+    "OPENROUTER_HISTORY_TURNS",
+    "OPENROUTER_REASONING",
     "DEEPSEEK_MODEL",
     "DEEPSEEK_BASE_URL",
     "OPENAI_API_KEY",
@@ -480,6 +484,9 @@ SETTINGS_DEFAULTS = {
     "LLM_PROVIDER": "deepseek",
     "OPENROUTER_MODEL": "openrouter/free",
     "OPENROUTER_BASE_URL": "https://openrouter.ai/api/v1",
+    "OPENROUTER_MAX_TOKENS": "256",
+    "OPENROUTER_HISTORY_TURNS": "4",
+    "OPENROUTER_REASONING": "false",
     "DEEPSEEK_MODEL": "deepseek-flash",
     "DEEPSEEK_BASE_URL": "https://api.deepseek.com",
     "OPENAI_MODEL": "gpt-4o-mini",
@@ -1482,6 +1489,16 @@ async def save_settings(payload: dict):
 
     if (values.get('LLM_PROVIDER') or 'deepseek').lower() not in {'deepseek','openrouter','openai'}:
         return JSONResponse({'ok':False,'message':'LLM_PROVIDER: openrouter, deepseek yoki openai tanlang.'},status_code=400)
+    for key,default,minimum,maximum in [('OPENROUTER_MAX_TOKENS','256',64,2048),
+                                      ('OPENROUTER_HISTORY_TURNS','4',1,20)]:
+        try:
+            number=int(values.get(key) or default)
+            if not minimum<=number<=maximum:
+                raise ValueError()
+        except (ValueError,TypeError):
+            return JSONResponse({'ok':False,'message':f'{key}: {minimum}–{maximum} oralig‘ida butun son kiriting.'},status_code=400)
+    if (values.get('OPENROUTER_REASONING') or 'false') not in {'true','false'}:
+        return JSONResponse({'ok':False,'message':'OPENROUTER_REASONING: true yoki false tanlang.'},status_code=400)
     if (values.get('TTS_PROVIDER') or 'yandex').lower() not in {'yandex','uzvoice'}:
         return JSONResponse({'ok':False,'message':'TTS_PROVIDER: yandex yoki uzvoice tanlang.'},status_code=400)
     if 'uzvoice' in (values.get('STT_PROVIDER','').lower(), values.get('TTS_PROVIDER','').lower()):
@@ -4686,7 +4703,7 @@ async def websocket_endpoint(websocket: WebSocket):
         if is_new_patient_request(text):
             return await start_new_patient_registration()
         # Information and emergencies remain available during name intake.
-        insight = HOSPITAL.respond(text, dict(hospital_context), current_lang,
+        insight = HOSPITAL.respond(text, deepcopy(hospital_context), current_lang,
                                    patient_display_name(current_person) if current_person else '')
         if insight:
             if insight.get('action') == 'book' and not current_person:
@@ -4742,6 +4759,7 @@ async def websocket_endpoint(websocket: WebSocket):
 
         await websocket.send_json({"type": "response_started", "response_id": generation,
             "llm_provider": getattr(llm,'provider','none'),
+            "llm_model": getattr(llm,'model',None),
             "tts_provider": 'local' if LOCAL_VOICE_MODE else 'uzvoice' if use_fotima else 'yandex',
             "tts_voice": 'fotima' if use_fotima else current_voice})
 
@@ -4868,7 +4886,7 @@ async def websocket_endpoint(websocket: WebSocket):
                     "basic_advice": basic_patient_advice(symptoms, current_lang),
                 }
             if name == "book_appointment":
-                consent = HOSPITAL.respond(user_text, dict(hospital_context), current_lang)
+                consent = HOSPITAL.respond(user_text, deepcopy(hospital_context), current_lang)
                 if not current_person or not consent or consent.get('action') != 'book':
                     return {'ok': False, 'error': 'Bemorni aniqlang va navbatga yozilish istagini tasdiqlang.'}
                 try:

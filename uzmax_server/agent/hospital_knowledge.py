@@ -314,6 +314,8 @@ class HospitalKnowledge:
                 'en-US':'Is the pain getting worse, or do you have other symptoms?',
                 'ru-RU':'Боль усиливается или есть другие симптомы?',
             })[lang]
+            if known:
+                care=care[0].upper()+care[1:]
             reply=acknowledgement+care+prefix+location+' '+question
             state['followup_asked']=True
         return dict(intent='doctor' if onset_needed else 'symptom_followup',reply=reply,

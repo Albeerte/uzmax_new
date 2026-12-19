@@ -1,4 +1,5 @@
 import base64
+import asyncio
 import os
 from pathlib import Path
 import sys
@@ -82,6 +83,16 @@ class PatientCheckInTests(unittest.TestCase):
             if event["type"] == "ready_to_listen":
                 break
         return next(event["text"] for event in events if event["type"] == "llm_done"), events
+
+    def test_invalid_openrouter_economy_settings_do_not_overwrite_private_configuration(self):
+        for key,value in [('OPENROUTER_MAX_TOKENS','0'),('OPENROUTER_MAX_TOKENS','abc'),
+                          ('OPENROUTER_HISTORY_TURNS','0'),('OPENROUTER_REASONING','sometimes')]:
+            with self.subTest(key=key,value=value), \
+                    patch.object(server,'read_env_values',return_value=dict(server.SETTINGS_DEFAULTS)), \
+                    patch.object(server,'write_env_values') as write:
+                result=asyncio.run(server.save_settings({'settings':{key:value}}))
+                self.assertEqual(result.status_code,400)
+                write.assert_not_called()
 
     def test_fotima_audio_reaches_chat_with_native_sample_rate(self):
         spoken = []
@@ -187,6 +198,8 @@ class PatientCheckInTests(unittest.TestCase):
             second, events=self.read_response(ws)
         self.assertIn('14 kun',second)
         self.assertNotIn('qachondan',second.lower())
+        self.assertIn('kuchayaptimi',second.lower())
+        self.assertNotIn('navbatiga yozilishni',second.lower())
         self.assertTrue(spoken.called)
         self.assertTrue(all('qachondan' not in call.args[0].lower() for call in spoken.call_args_list))
         guidance=next(event['guidance'] for event in events if event['type']=='hospital_guidance')

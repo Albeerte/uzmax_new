@@ -180,8 +180,9 @@ class OpenAIClient:
                     "temperature": 0.3 if temperature is None else temperature,
                     "extra_body": {"thinking": {"type": "disabled"}}}
         if self.provider == 'openrouter':
-            return {'max_tokens':max_tokens or int(os.getenv('OPENROUTER_MAX_TOKENS','512')),
-                    'temperature':0.3 if temperature is None else temperature}
+            return {'max_tokens':max_tokens or int(os.getenv('OPENROUTER_MAX_TOKENS','256')),
+                    'temperature':0.3 if temperature is None else temperature,
+                    'extra_body':{'reasoning':{'enabled':os.getenv('OPENROUTER_REASONING','false').lower()=='true'}}}
         return {} if temperature is None else {"temperature": temperature}
 
     def _yandex_model_uri(self) -> str:
@@ -322,6 +323,28 @@ class OpenAIClient:
         async for content in self._stream_fallback_text(messages):
             yield content
 
+    def _openrouter_messages(self, messages):
+        """Keep recent complete user turns; never cut system or current input."""
+        turns=max(1,min(20,int(os.getenv('OPENROUTER_HISTORY_TURNS','4'))))
+        max_chars=max(1000,min(100000,int(os.getenv('OPENROUTER_HISTORY_CHARS','12000'))))
+        leading=[]
+        groups=[]
+        for message in messages:
+            if not groups and message.get('role')=='system':
+                leading.append(message)
+            elif message.get('role')=='user':
+                groups.append([message])
+            elif groups:
+                groups[-1].append(message)
+        retained=[]; size=0
+        for group in reversed(groups[-turns:]):
+            group_size=sum(len(self._message_text(item.get('content'))) for item in group)
+            if retained and size+group_size>max_chars:
+                break
+            retained.append(group)
+            size+=group_size
+        return leading+[item for group in reversed(retained) for item in group]
+
     async def get_response_stream(self, messages: list, tools=None, tool_executor=None,
                                   max_tool_rounds: int = 4):
         """Stream assistant reply with tool calling & fallback support."""
@@ -329,6 +352,8 @@ class OpenAIClient:
             async for content in self.brain.stream(messages):
                 yield content
             return
+        if self.provider=='openrouter':
+            messages=self._openrouter_messages(messages)
         if self.offline and len(messages) > 13:
             messages = [messages[0], *messages[-12:]]
         if self.offline:
