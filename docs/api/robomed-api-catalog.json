@@ -1,0 +1,487 @@
+{
+  "base_url": "http://127.0.0.1:1324",
+  "http_count": 50,
+  "websocket_count": 2,
+  "http": [
+    {
+      "method": "POST",
+      "path": "/camera/check",
+      "description": "Eski alohida chatbot moduli: server kamerasi bilan yuz tekshirish.",
+      "parameters": [
+        "JSON: session_id?, camera_index?"
+      ],
+      "public_entry_access": "Operator",
+      "section": "Eski chatbot interfeyslari"
+    },
+    {
+      "method": "POST",
+      "path": "/chat",
+      "description": "Eski alohida chatbot holat mashinasi; asosiy ovozli chat WS /ws/chat da.",
+      "parameters": [
+        "JSON: session_id?, message"
+      ],
+      "public_entry_access": "Operator",
+      "section": "Eski chatbot interfeyslari"
+    },
+    {
+      "method": "GET",
+      "path": "/patients",
+      "description": "Eski chatbot SQLite bemorlar ro‘yxati; /api/patients/full dan alohida.",
+      "parameters": [],
+      "public_entry_access": "Operator",
+      "section": "Eski chatbot interfeyslari"
+    },
+    {
+      "method": "GET",
+      "path": "/visits",
+      "description": "Eski chatbot SQLite tashriflari; asosiy navbatdan alohida.",
+      "parameters": [],
+      "public_entry_access": "Operator",
+      "section": "Eski chatbot interfeyslari"
+    },
+    {
+      "method": "GET",
+      "path": "/api/ports",
+      "description": "USB/serial portlarni ko‘rsatish.",
+      "parameters": [],
+      "public_entry_access": "Operator",
+      "section": "Robot va serial"
+    },
+    {
+      "method": "POST",
+      "path": "/api/connect",
+      "description": "hand/head/move qurilmasiga serial ulanish.",
+      "parameters": [
+        "JSON: device, port"
+      ],
+      "public_entry_access": "Operator",
+      "section": "Robot va serial"
+    },
+    {
+      "method": "POST",
+      "path": "/api/auto-connect",
+      "description": "Serial qurilmalarni avtomatik izlab ulanish.",
+      "parameters": [],
+      "public_entry_access": "Operator",
+      "section": "Robot va serial"
+    },
+    {
+      "method": "POST",
+      "path": "/api/disconnect",
+      "description": "Serial ulanishni yopish.",
+      "parameters": [
+        "JSON: device"
+      ],
+      "public_entry_access": "Operator",
+      "section": "Robot va serial"
+    },
+    {
+      "method": "GET",
+      "path": "/api/robot/status",
+      "description": "hand/head/move ulanish holati.",
+      "parameters": [],
+      "public_entry_access": "Operator",
+      "section": "Robot va serial"
+    },
+    {
+      "method": "GET",
+      "path": "/api/firmware/sketches",
+      "description": "Firmware manbalari va mavjud nashrlar.",
+      "parameters": [],
+      "public_entry_access": "Operator",
+      "section": "Firmware"
+    },
+    {
+      "method": "GET",
+      "path": "/api/firmware/versions",
+      "description": "Firmware versiyalarini olish yoki yangi kodni saqlash.",
+      "parameters": [
+        "target (query, default=move)"
+      ],
+      "public_entry_access": "Operator",
+      "section": "Firmware"
+    },
+    {
+      "method": "POST",
+      "path": "/api/firmware/versions",
+      "description": "Firmware versiyalarini olish yoki yangi kodni saqlash.",
+      "parameters": [
+        "JSON: target, code, name?, fqbn?, notes?"
+      ],
+      "public_entry_access": "Operator",
+      "section": "Firmware"
+    },
+    {
+      "method": "GET",
+      "path": "/api/firmware/download",
+      "description": "Tanlangan firmware manbasini yuklab olish.",
+      "parameters": [
+        "target (query, default=move)",
+        "version_id (query, default=latest)"
+      ],
+      "public_entry_access": "Operator",
+      "section": "Firmware"
+    },
+    {
+      "method": "POST",
+      "path": "/api/firmware/compile",
+      "description": "Arduino CLI bilan firmware kompilyatsiyasi.",
+      "parameters": [
+        "JSON: target, code, fqbn?"
+      ],
+      "public_entry_access": "Operator",
+      "section": "Firmware"
+    },
+    {
+      "method": "POST",
+      "path": "/api/firmware/upload",
+      "description": "Tanlangan ESP32 ga firmware yozish.",
+      "parameters": [
+        "JSON: target, port, code, fqbn?"
+      ],
+      "public_entry_access": "Operator",
+      "section": "Firmware"
+    },
+    {
+      "method": "POST",
+      "path": "/api/hand/move",
+      "description": "Bitta qo‘l servosiga burchak buyrug‘i.",
+      "parameters": [
+        "JSON: hand (R/L), servo (1..6), angle"
+      ],
+      "public_entry_access": "Operator",
+      "section": "Robot va serial"
+    },
+    {
+      "method": "GET",
+      "path": "/api/hand/status",
+      "description": "ESP32 qo‘l firmware holatini so‘rash.",
+      "parameters": [],
+      "public_entry_access": "Operator",
+      "section": "Robot va serial"
+    },
+    {
+      "method": "POST",
+      "path": "/api/hand/pose",
+      "description": "R1..R6,L1..L6 tartibida 12 servo burchagi va davomiylik.",
+      "parameters": [
+        "JSON: angles (12 butun son), duration_ms (20..60000)"
+      ],
+      "public_entry_access": "Operator",
+      "section": "Robot va serial"
+    },
+    {
+      "method": "POST",
+      "path": "/api/hand/command",
+      "description": "Qo‘l ARM/STOP/ESTOP/DISARM/HOME/STATUS/SPEED buyrug‘i.",
+      "parameters": [
+        "JSON: command"
+      ],
+      "public_entry_access": "Operator",
+      "section": "Robot va serial"
+    },
+    {
+      "method": "POST",
+      "path": "/api/head/command",
+      "description": "Bosh servo va LED buyruqlari.",
+      "parameters": [
+        "JSON: command"
+      ],
+      "public_entry_access": "Operator",
+      "section": "Robot va serial"
+    },
+    {
+      "method": "POST",
+      "path": "/api/move/command",
+      "description": "Harakat drayveri buyruqlari; jismoniy harakatga olib kelishi mumkin.",
+      "parameters": [
+        "JSON: command"
+      ],
+      "public_entry_access": "Operator",
+      "section": "Robot va serial"
+    },
+    {
+      "method": "POST",
+      "path": "/api/raw",
+      "description": "Tanlangan serial qurilmaga xom buyruq.",
+      "parameters": [
+        "JSON: device, command"
+      ],
+      "public_entry_access": "Operator",
+      "section": "Robot va serial"
+    },
+    {
+      "method": "GET",
+      "path": "/api/settings",
+      "description": "API kalitlari va boshqa .env sozlamalarini o‘qish yoki saqlash. Javob maxfiy qiymatlar saqlashi mumkin.",
+      "parameters": [],
+      "public_entry_access": "Operator",
+      "section": "Server va sozlamalar"
+    },
+    {
+      "method": "POST",
+      "path": "/api/settings",
+      "description": "API kalitlari va boshqa .env sozlamalarini o‘qish yoki saqlash. Javob maxfiy qiymatlar saqlashi mumkin.",
+      "parameters": [
+        "JSON: settings obyekti yoki to‘g‘ridan-to‘g‘ri sozlamalar"
+      ],
+      "public_entry_access": "Operator",
+      "section": "Server va sozlamalar"
+    },
+    {
+      "method": "GET",
+      "path": "/api/yandex/speech-test",
+      "description": "Haqiqiy Yandex STT/TTS sinovi; xizmat API so‘rovlarini bajaradi.",
+      "parameters": [],
+      "public_entry_access": "Operator",
+      "section": "Server va sozlamalar"
+    },
+    {
+      "method": "GET",
+      "path": "/health",
+      "description": "Server ishlayotganini tekshirish.",
+      "parameters": [],
+      "public_entry_access": "Ochiq",
+      "section": "Server va sozlamalar"
+    },
+    {
+      "method": "GET",
+      "path": "/api/local/status",
+      "description": "Lokal nutq/suhbat profili holati.",
+      "parameters": [],
+      "public_entry_access": "Operator",
+      "section": "Server va sozlamalar"
+    },
+    {
+      "method": "POST",
+      "path": "/api/faces/reset",
+      "description": "Yuz tanish ma’lumotlarini tozalash; qaytarilmas o‘chirish bo‘lishi mumkin.",
+      "parameters": [],
+      "public_entry_access": "Operator",
+      "section": "Bemor va yuz tanish"
+    },
+    {
+      "method": "POST",
+      "path": "/api/faces",
+      "description": "Kadrni saqlash.",
+      "parameters": [
+        "JSON: image (base64)"
+      ],
+      "public_entry_access": "Operator",
+      "section": "Bemor va yuz tanish"
+    },
+    {
+      "method": "POST",
+      "path": "/api/faces/detect",
+      "description": "Kadrda yuzni tezkor aniqlash; quti va sifat holati.",
+      "parameters": [
+        "JSON: image (base64)"
+      ],
+      "public_entry_access": "Ochiq",
+      "section": "Bemor va yuz tanish"
+    },
+    {
+      "method": "POST",
+      "path": "/api/faces/identify-local",
+      "description": "Kadrdagi yuzni lokal bazadan tanish; yangi yuz uchun pending ma’lumoti.",
+      "parameters": [
+        "JSON: faces: [{image, selected_face?}]"
+      ],
+      "public_entry_access": "Ochiq",
+      "section": "Bemor va yuz tanish"
+    },
+    {
+      "method": "POST",
+      "path": "/api/faces/identify",
+      "description": "Lokal tanish endpointining moslik yo‘li.",
+      "parameters": [
+        "JSON: faces: [{image, selected_face?}]"
+      ],
+      "public_entry_access": "Ochiq",
+      "section": "Bemor va yuz tanish"
+    },
+    {
+      "method": "GET",
+      "path": "/api/patients/full",
+      "description": "Bemorlar kartalari va ulangan ma’lumotlar.",
+      "parameters": [],
+      "public_entry_access": "Operator",
+      "section": "Bemor va yuz tanish"
+    },
+    {
+      "method": "POST",
+      "path": "/api/patients",
+      "description": "Yangi bemor kartasi.",
+      "parameters": [
+        "JSON: full_name yoki first_name/last_name; phone?, age?, notes?, metadata?, image?"
+      ],
+      "public_entry_access": "Operator",
+      "section": "Bemor va yuz tanish"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/patients/{person_id}",
+      "description": "Bemor kartasini yangilash yoki o‘chirish.",
+      "parameters": [
+        "person_id (path)",
+        "JSON: Yangilanadigan ism/metadata/image maydonlari"
+      ],
+      "public_entry_access": "Operator",
+      "section": "Bemor va yuz tanish"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/patients/{person_id}",
+      "description": "Bemor kartasini yangilash yoki o‘chirish.",
+      "parameters": [
+        "person_id (path)"
+      ],
+      "public_entry_access": "Operator",
+      "section": "Bemor va yuz tanish"
+    },
+    {
+      "method": "GET",
+      "path": "/api/patients/image",
+      "description": "Ruxsat etilgan katalogdagi bemor suratini olish.",
+      "parameters": [
+        "path (query)"
+      ],
+      "public_entry_access": "Operator",
+      "section": "Bemor va yuz tanish"
+    },
+    {
+      "method": "GET",
+      "path": "/api/hospital",
+      "description": "Shifoxona, xonalar, xarita va manbali ma’lumotnomalar.",
+      "parameters": [],
+      "public_entry_access": "Ochiq",
+      "section": "Shifoxona va navbat"
+    },
+    {
+      "method": "GET",
+      "path": "/api/hospital/route",
+      "description": "Xonagacha yo‘lni hisoblaydi; navbat yaratmaydi.",
+      "parameters": [
+        "doctor_id (query, default=1)",
+        "accessible (query, default=True)",
+        "lang (query, default=uz-UZ)"
+      ],
+      "public_entry_access": "Ochiq",
+      "section": "Shifoxona va navbat"
+    },
+    {
+      "method": "GET",
+      "path": "/api/medicines",
+      "description": "Rasmiy dori reyestrida nom/faol modda bo‘yicha qidiradi.",
+      "parameters": [
+        "search (query, default=)",
+        "page (query, default=1)"
+      ],
+      "public_entry_access": "Ochiq",
+      "section": "Shifoxona va navbat"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/settings/hospital",
+      "description": "To‘liq shifoxona konfiguratsiyasini lokal saqlaydi.",
+      "parameters": [
+        "JSON: GET /api/hospital javobidagi hospital obyekti to‘liq"
+      ],
+      "public_entry_access": "Operator",
+      "section": "Shifoxona va navbat"
+    },
+    {
+      "method": "GET",
+      "path": "/api/doctor/directory",
+      "description": "Shifokorlar, mutaxassislik, xona, qavat va kiritilgan telefonlar.",
+      "parameters": [],
+      "public_entry_access": "Ochiq",
+      "section": "Shifoxona va navbat"
+    },
+    {
+      "method": "GET",
+      "path": "/api/doctor/queue",
+      "description": "Navbat va taxminiy kutish; bemorlarni o‘zgartirmaydi.",
+      "parameters": [],
+      "public_entry_access": "Ochiq",
+      "section": "Shifoxona va navbat"
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/doctor/queue/{queue_id}",
+      "description": "Navbat holatini waiting/called/done/cancelled qilib yangilaydi.",
+      "parameters": [
+        "queue_id (path)",
+        "JSON: status: waiting/called/done/cancelled"
+      ],
+      "public_entry_access": "Operator",
+      "section": "Shifoxona va navbat"
+    },
+    {
+      "method": "POST",
+      "path": "/api/doctor/route",
+      "description": "Shikoyatga qarab yo‘naltiradi va navbatga YOZADI. Faqat yo‘l so‘rash uchun /api/hospital/route ishlating.",
+      "parameters": [
+        "JSON: patient_message (yoki message), person? yoki patient_name?/patient_phone?, lang?"
+      ],
+      "public_entry_access": "Ochiq",
+      "section": "Shifoxona va navbat"
+    },
+    {
+      "method": "GET",
+      "path": "/api/thermal",
+      "description": "So‘nggi MLX90640 harorat kadri.",
+      "parameters": [],
+      "public_entry_access": "Ochiq",
+      "section": "Termal kamera"
+    },
+    {
+      "method": "GET",
+      "path": "/api/thermal/state",
+      "description": "Termal o‘qish holatini olish yoki yoqish/o‘chirish.",
+      "parameters": [],
+      "public_entry_access": "Ochiq",
+      "section": "Termal kamera"
+    },
+    {
+      "method": "POST",
+      "path": "/api/thermal/state",
+      "description": "Termal o‘qish holatini olish yoki yoqish/o‘chirish.",
+      "parameters": [
+        "JSON: enabled (boolean)"
+      ],
+      "public_entry_access": "Operator",
+      "section": "Termal kamera"
+    },
+    {
+      "method": "POST",
+      "path": "/api/thermal/push",
+      "description": "RPi agentidan 32×24 = 768 qiymatli termal kadr qabul qilish.",
+      "parameters": [
+        "JSON: frame (768 son), source?"
+      ],
+      "public_entry_access": "Operator",
+      "section": "Termal kamera"
+    },
+    {
+      "method": "GET",
+      "path": "/",
+      "description": "RoboMed veb interfeysi.",
+      "parameters": [],
+      "public_entry_access": "Ochiq",
+      "section": "Server va sozlamalar"
+    }
+  ],
+  "websockets": [
+    {
+      "method": "WS",
+      "path": "/ws/chat",
+      "description": "Streaming STT, chat, TTS va registration"
+    },
+    {
+      "method": "WS",
+      "path": "/ws/thermal",
+      "description": "Termal kadr oqimi"
+    }
+  ]
+}

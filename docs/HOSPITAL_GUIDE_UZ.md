@@ -14,6 +14,10 @@ Ilovada **Shifoxona & Xarita** sahifasini oching. Dastlabki baza — 14 bo‘lim
 
 Shifokor, telefon, yo‘l, ichki tartib va asosiy ma’lumotnomalar LLM kalitisiz ham javob beradi. Erkin suhbat uchun ishlaydigan DeepSeek kaliti, ovoz uchun esa tanlangan STT/TTS xizmati kerak. Lokal javob mexanizmi bulutli AI mavjudligini anglatmaydi.
 
+Chatdagi raqamlar o‘zgarmaydi; o‘zbekcha ovozga yuboriladigan matn alohida tayyorlanadi. Masalan, `3-qavatga` — «uchinchi qavatga», `305-xonaga` — «uch yuz beshinchi xonaga», `103` — «bir nol uch». Telefonlar guruhlarga ajratilib, boshidagi va oxiridagi nollar saqlanadi. Yo‘l ro‘yxati «birinchi qadam», «ikkinchi qadam» deb o‘qiladi. Kasrli haroratlar qiymati saqlangan holda so‘zga aylantiriladi. Boshqa tillardagi matn shu o‘zbekcha qoidalar bilan o‘zgartirilmaydi.
+
+Endpointlar, ovoz oqimi protokoli va ulanish misollari: [barcha API’lar qo‘llanmasi](ROBOMED_API_UZ.md).
+
 Kutish vaqti — faol navbat va sozlangan o‘rtacha qabul davomiyligidan hisoblangan taxmin, kafolatlangan qabul vaqti emas. Shifokorning ish jadvali javobga qo‘shilmaydi.
 
 ## Haqiqiy klinikaga moslash

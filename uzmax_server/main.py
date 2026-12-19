@@ -2741,6 +2741,8 @@ def uz_number_to_words(value: int) -> str:
 
 def uz_ordinal_to_words(value: int) -> str:
     word = uz_number_to_words(value)
+    if word.endswith('ellik'):
+        return word[:-5] + 'elliginchi'
     if word.endswith(("i", "a", "o", "u", "o'")):
         return word + "nchi"
     return word + "inchi"
@@ -2762,6 +2764,36 @@ def tts_readable_text(text: str, lang: str = "uz-UZ") -> str:
         return text
 
     spoken = text
+    def list_item_words(match):
+        content = match[2]
+        first_words = re.sub(r"['‘’ʻʼ`´]", '', content).lower()
+        navigation = re.match(r'^(boshlanish|yolak|chapga|ongga|ortga|lift|zina|togri)\b',first_words)
+        label = uz_ordinal_to_words(int(match[1])) + (' qadam.' if navigation else '.')
+        return label + ' ' + content
+
+    spoken = re.sub(r'(?m)^[ \t]*(\d{1,2})[.)][ \t]+([^\n]+)',list_item_words,spoken)
+
+    def phone_words(value):
+        digits = re.sub(r'\D', '', value)
+        plus = 'plyus ' if '+' in value else ''
+        if len(digits) == 12 and digits.startswith('998'):
+            groups = [digits[:3], digits[3:5], digits[5:8], digits[8:10], digits[10:]]
+        elif len(digits) == 9:
+            groups = [digits[:2], digits[2:5], digits[5:7], digits[7:]]
+        elif len(digits) == 7:
+            groups = [digits[:3], digits[3:5], digits[5:]]
+        else:
+            return plus + ' '.join(UZ_UNITS[int(digit)] for digit in digits)
+        return plus + ', '.join(' '.join(UZ_UNITS[int(digit)] for digit in group)
+                                 if group.startswith('0') else uz_number_to_words(int(group))
+                                 for group in groups)
+
+    # Convert complete phone numbers before processing room IDs or short codes.
+    spoken = re.sub(r'(?<!\w)(?:\+(?:[ ()-]*\d){7,15}|998(?:[ ()-]*\d){9})(?![ ()-]*\d)',
+                    lambda match: phone_words(match.group()), spoken)
+    spoken = re.sub(r'(?P<label>\b(?:telefon|tel|kontakt|aloqa|phone)(?:\s+raqami(?:ngiz)?)?\s*:?\s*)'
+                    r'(?P<number>\d(?:[ ()-]*\d){6,14})(?![ ()-]*\d)',
+                    lambda match: match['label'] + phone_words(match['number']),spoken,flags=re.IGNORECASE)
     spoken = re.sub(
         r"\b([01]?\d|2[0-3]):([0-5]\d)\s*[-–—]\s*([01]?\d|2[0-3]):([0-5]\d)\b",
         lambda m: f"{uz_time_to_words(m.group(1), m.group(2))}dan {uz_time_to_words(m.group(3), m.group(4)).replace('soat ', '')}gacha",
@@ -2773,29 +2805,32 @@ def tts_readable_text(text: str, lang: str = "uz-UZ") -> str:
         spoken,
     )
     spoken = re.sub(
-        r"\b(\d{1,3})\s*[- ]?\s*xona\b",
-        lambda m: f"{uz_ordinal_to_words(int(m.group(1)))} xona",
+        r"\b(\d{1,4})\s*[-–—]?\s*(xona|qavat|navbat)(ning|dan|ga|da|ni)?\b",
+        lambda m: f"{uz_ordinal_to_words(int(m.group(1)))} {m.group(2).lower()}{m.group(3) or ''}",
         spoken,
         flags=re.IGNORECASE,
     )
+    fraction_denominators = {1: "o'ndan", 2: 'yuzdan', 3: 'mingdan'}
     spoken = re.sub(
-        r"\b(\d{1,4})\s*[- ]?\s*navbat\b",
-        lambda m: f"{uz_ordinal_to_words(int(m.group(1)))} navbat",
+        r"\b(\d{1,3})[.,](\d{1,3})\s*(?:°\s*)?[CС]\b",
+        lambda m: f"{uz_number_to_words(int(m[1]))} butun "
+                  f"{fraction_denominators[len(m[2])]} "
+                  f"{uz_number_to_words(int(m[2]))} daraja",
         spoken,
         flags=re.IGNORECASE,
     )
-    spoken = re.sub(
-        r"\b(\d{1,2})([.,])(\d)\s*(?:°\s*)?C\b",
-        lambda m: f"{uz_number_to_words(int(m.group(1)))} butun {uz_number_to_words(int(m.group(3)))} daraja",
-        spoken,
-        flags=re.IGNORECASE,
-    )
+    spoken = re.sub(r'\b(\d{1,3})\s*(?:°\s*)?[CС]\b',
+                    lambda m: uz_number_to_words(int(m[1])) + ' daraja',spoken,flags=re.IGNORECASE)
     spoken = re.sub(
         r"\b(\d{1,4})\s*°\b",
         lambda m: f"{uz_number_to_words(int(m.group(1)))} daraja",
         spoken,
     )
-    spoken = re.sub(r"\b103\s*(?:ga|ni)?\b", "bir yuz uchga", spoken, flags=re.IGNORECASE)
+    spoken = re.sub(r'\b(\d{1,3})\s*[-–—]\s*(\d{1,3})\s+(daqiqa|minut|soniya|soat|kun)\b',
+                    lambda m: f'{uz_number_to_words(int(m[1]))}dan {uz_number_to_words(int(m[2]))} {m[3]}gacha',
+                    spoken,flags=re.IGNORECASE)
+    spoken = re.sub(r'\b103(?:\s*(ning|dan|ga|da|ni))?\b',
+                    lambda match: 'bir nol uch' + (match[1] or ''),spoken,flags=re.IGNORECASE)
     spoken = re.sub(r"\b(\d{1,4})\b", lambda m: uz_number_to_words(int(m.group(1))), spoken)
     return spoken
 
