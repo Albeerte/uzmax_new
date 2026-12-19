@@ -1109,6 +1109,17 @@
             <button class="btn btn-red" onclick="handControl('HAND ESTOP')">STOP</button>
             <button class="btn btn-ghost" onclick="handControl('HAND STATUS')">Holat</button>
           </div>
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:10px;">
+            <label for="hand-test-speed" style="font-size:.76rem;">Keyingi harakat tezligi</label>
+            <select class="psel" id="hand-test-speed" style="width:auto;">
+              <option value="10">10°/s · Sekin sinov</option>
+              <option value="15">15°/s · Sekin</option>
+              <option value="30">30°/s</option>
+              <option value="45">45°/s · Standart</option>
+            </select>
+            <button class="btn btn-ghost btn-sm" id="hand-test-speed-apply" onclick="setHandSpeed(document.getElementById('hand-test-speed').value)">Tezlikni qo‘llash</button>
+          </div>
+          <p style="font-size:.72rem;color:var(--muted);margin-top:6px;">Bu tugma qo‘lni ARM qilmaydi yoki harakat boshlamaydi. Qaltirash sinovida qo‘l tayanchda bo‘lsin; keyin bitta bo‘g‘imni kichik burchakda tekshiring.</p>
           <p style="font-size:.75rem;color:var(--muted);margin-top:8px;">ESP32 quvvatda qolsa, aloqa yo‘qolganda 2 soniyada to‘xtaydi. USB quvvati ham uzilsa qo‘l bo‘shashi mumkin. Burchaklar buyurilgan holat, sensor o‘lchovi emas.</p>
         </div>
       </div>
@@ -4370,6 +4381,12 @@ async function handControl(command){
     addLog(String(error),'err');
     return false;
   }
+}
+
+async function setHandSpeed(value){
+  const speed=Number(value);
+  if(![10,15,30,45].includes(speed)) return false;
+  return handControl('HAND SPEED '+speed);
 }
 
 function clearAutoHome(){

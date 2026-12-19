@@ -37,3 +37,18 @@ test('a rejected firmware command ends the gesture',async()=>{
   assert.equal(await vm.runInContext(`runGestureSteps([{e:'x',b:{}},{e:'x',b:{}}],'test')`,context),false);
   assert.equal(count,1);
 });
+
+test('slow test speed sets only the limit and never arms or moves the robot',async()=>{
+  const sent=[];
+  const context=fixture(async(url,opts)=>{
+    sent.push({url,body:JSON.parse(opts.body)});
+    return {json:async()=>({ok:true,response:'OK:SPEED 10'})};
+  });
+  assert.equal(await vm.runInContext("setHandSpeed('10')",context),true);
+  assert.deepEqual(JSON.parse(JSON.stringify(sent)),[
+    {url:'/api/hand/command',body:{command:'HAND SPEED 10'}}
+  ]);
+  assert.equal(await vm.runInContext("setHandSpeed('0')",context),false);
+  assert.equal(await vm.runInContext("setHandSpeed('90; HAND ARM')",context),false);
+  assert.equal(sent.length,1);
+});
