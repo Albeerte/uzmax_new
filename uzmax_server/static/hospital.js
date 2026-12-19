@@ -5,7 +5,9 @@
   const el = id => document.getElementById(id);
   const escape = value => String(value ?? '').replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
   const url = value => { try { const parsed = new URL(value); return parsed.protocol === 'https:' ? parsed.href : '#'; } catch { return '#'; } };
-  const sourceLinks = sources => `<div class="hospital-sources">${sources.map(source => `<a href="${escape(url(source.url))}" target="_blank" rel="noopener noreferrer">${escape(source.title)} ↗</a>`).join('')}</div>`;
+  const sourceLinks = sources => `<div class="hospital-sources">${sources.map(source => source.url
+    ? `<a href="${escape(url(source.url))}" target="_blank" rel="noopener noreferrer">${escape(source.title)} ↗</a>`
+    : `<span>${escape(source.title)}</span>`).join('')}</div>`;
   const sourcesFor = ids => state.data.medical.sources.filter(source => ids.includes(source.id));
 
   async function load(force=false) {
@@ -150,7 +152,7 @@
     state.rendered.add(responseId); state.pending.delete(responseId);
     const container=el('chat-box');
     const card=document.createElement('div'); card.className='hospital-guidance'; card.dataset.intent=guidance.intent;
-    card.innerHTML=(guidance.intent==='emergency' ? '<strong>103 · Shoshilinch yordam</strong>' : '')+
+    card.innerHTML=(guidance.intent==='emergency' ? '<strong>103 · Shoshilinch yordam</strong>' : guidance.intent==='rag' ? '<strong>Tayanch manbalar</strong>' : '')+
       (guidance.route ? `<p>${guidance.is_demo ? 'Namunaviy yo‘nalish · ' : ''}${guidance.route.target.floor}-qavat · ${escape(guidance.route.target.room)}-xona</p><button class="btn btn-blue" data-guidance-doctor="${Number(guidance.route.target.doctor_id)}">Xaritada yo‘lni ko‘rish →</button>` : '')+
       (guidance.intent==='medicine' ? '<button class="btn btn-blue" data-guidance-tab="medicines">Rasmiy dori reyestrini ochish →</button>' : '')+
       (['first_aid','rules'].includes(guidance.intent) ? `<button class="btn btn-ghost" data-guidance-tab="${guidance.intent==='rules' ? 'rules' : 'aid'}">To‘liq ma’lumotni ochish →</button>` : '')+

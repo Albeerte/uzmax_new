@@ -187,6 +187,7 @@ Ro‘yxatdan o‘tish paytida `face_identity.registration_id` serverning `regist
 | `patient_registered` | `person`, `queue` |
 | `queue_updated` | `queue` |
 | `chat_error` | `message`; LLM xatosida `provider`, `status_code` yoki konfiguratsiya `code` |
+| `rag_context` | `response_id`, `used`, `reason`, `documents` (`id`, `kind`, `title`). AI javobiga kerak bo‘lganda lokal qidiruv natijasi metama’lumoti. |
 
 `response_id` mos kelmagan eski audio/matnni ijro qilmang. `llm_done` kelishi audio ham tugaganini bildirmaydi — `tts_end` va ijro tugashini kuting. Audio tezligini `sample_rate` dan oling: bulutda odatda 48000, lokal profilda 24000 bo‘lishi mumkin. `tts_text` uchun eski mijoz kodi bor, ammo joriy server bu xabarni yubormaydi.
 

@@ -207,6 +207,44 @@ class PatientCheckInTests(unittest.TestCase):
         self.assertTrue(guidance['sources'])
         self.assertEqual(server.load_doctor_queue(),[])
 
+    def test_conditional_rag_reaches_llm_for_consent_without_full_directory(self):
+        requests=[]
+        class GroundedChat(OfflineChat):
+            provider='openrouter'
+            async def get_response_stream(self,messages,**kwargs):
+                requests.append([dict(message) for message in messages])
+                yield 'Yuzni ro‘yxatga olish ixtiyoriy rozilik bilan amalga oshiriladi.'
+        with patch.object(server,'OpenAIClient',GroundedChat), \
+                self.client.websocket_connect('/ws/chat') as ws:
+            ws.send_json({'type':'set_settings','live_mode':True})
+            ws.send_json({'type':'text_message','text':'Suratimni saqlatishni xohlamasam nima bo‘ladi?'})
+            reply,events=self.read_response(ws)
+            ws.send_json({'type':'text_message','text':'Menga Python siklini tushuntir'})
+            _,unrelated=self.read_response(ws)
+        self.assertTrue(requests)
+        prompt=requests[0][0]['content']
+        self.assertIn('rule:consent',prompt)
+        self.assertIn('ixtiyoriy',prompt)
+        self.assertNotIn('Dr. Sobirov',prompt)
+        self.assertTrue(any(event['type']=='rag_context' and event['used'] for event in events))
+        guidance=next(event['guidance'] for event in events if event['type']=='hospital_guidance')
+        self.assertTrue(guidance['sources'])
+        self.assertEqual(guidance['intent'],'rag')
+        self.assertNotIn('rule:consent',requests[1][0]['content'])
+        self.assertTrue(any(event['type']=='rag_context' and not event['used'] for event in unrelated))
+        self.assertEqual(server.load_doctor_queue(),[])
+
+    def test_emergency_and_explicit_queue_writes_bypass_rag_generation(self):
+        with patch.object(server,'ContextualRag') as rag, \
+                self.client.websocket_connect('/ws/chat') as ws:
+            ws.send_json({'type':'set_settings','live_mode':True})
+            ws.send_json({'type':'text_message','text':'boshim birdan juda qattiq ogridi, nutqim buzildi'})
+            reply,events=self.read_response(ws)
+        self.assertIn('103',reply)
+        self.assertTrue(any(event['type']=='hospital_guidance' and event['guidance']['intent']=='emergency' for event in events))
+        rag.assert_not_called()
+        self.assertEqual(server.load_doctor_queue(),[])
+
     def test_queue_request_and_reception_transfer(self):
         initial = server.check_in_recognized_patient(self.person, "uz-UZ")
         text = "biroz boshim og\u02bbriyapti meni ro\u02bbyxatga ol"

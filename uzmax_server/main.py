@@ -86,6 +86,7 @@ from agent.face_encoder import FaceEncoder
 from agent.face_store import FaceVectorStore
 from agent.hand_serial import HandLink
 from agent.hospital_knowledge import HospitalKnowledge
+from agent.contextual_rag import ContextualRag
 from agent.medicine_registry import MedicineRegistry
 from agent.uzvoice_stt import UzVoiceRecognizer, UzVoiceSttSession
 from agent.uzvoice_tts import UzVoiceSynthesizer, UzVoiceTtsSession
@@ -4291,7 +4292,7 @@ def build_system_prompt(current_person: dict | None, onboarding: bool, current_l
             "Do not invent diagnoses, medicines, appointments, measurements or patient details. "
             "Answer the user's question directly. Greet once at the beginning. "
             f"Current patient name is {json.dumps(name, ensure_ascii=False)}. "
-            f"Registration in progress is {onboarding}." + HOSPITAL.system_context()
+            f"Registration in progress is {onboarding}." + HOSPITAL.system_context(include_directory=False)
         )
     if current_lang == "uz-UZ":
         lang_instr = "Faqat o'zbek tilida, lotin yozuvida gapiring. Tabiiy, sodda, og'zaki va hurmatli bo'ling."
@@ -4321,13 +4322,14 @@ def build_system_prompt(current_person: dict | None, onboarding: bool, current_l
         "Bemor oddiy savol bersa (masalan kasalliklar farqi), tibbiy ma'lumotni "
         "qisqa tushuntiring, navbatga yozmang. "
         "Isitma yoki xavotirli belgi bo'lsa, qabul shifokori yoki infeksionistga yo'naltiring. "
-        f"Shifokorlar: {json.dumps(doctor_directory_public(current_lang), ensure_ascii=False)}. "
+        "Shifoxona faktlari tegishli savolda RAG qidiruv natijasi yoki funksiya javobida beriladi. "
+        "Natija bo‘lmasa shifokor ismi, xona, telefon yoki qoida uydirmang; aniqlashtiring. "
         "Savol bersangiz, faqat bitta oddiy savol bering. "
         "Mehmonga hurmat bilan murojaat qiling. "
         f"{lang_instr}"
     )
 
-    base += "\n" + HOSPITAL.system_context()
+    base += "\n" + HOSPITAL.system_context(include_directory=False)
     if onboarding:
         return (
             base
@@ -4929,6 +4931,24 @@ async def websocket_endpoint(websocket: WebSocket):
                     await send_tts_text(direct_reply)
                     feed_tts(direct_reply)
             else:
+                own_queue=None
+                if current_person and any(word in user_text.lower() for word in ('navbat','queue','очеред')):
+                    today=datetime.now().strftime('%Y-%m-%d')
+                    queue=load_doctor_queue()
+                    own=next((item for item in reversed(queue) if
+                              item.get('person_id')==current_person.get('person_id') and
+                              item.get('date')==today and item.get('status') in {'waiting','called'}),None)
+                    if own:
+                        own_queue=public_doctor_queue_item(own,queue,current_lang)
+                retrieved=ContextualRag(HOSPITAL).retrieve(user_text,hospital_context,current_lang,own_queue)
+                await websocket.send_json({'type':'rag_context','response_id':generation,'used':retrieved['used'],
+                    'reason':retrieved['reason'],'documents':[
+                        {key:hit[key] for key in ('id','kind','title')} for hit in retrieved['hits']]})
+                if retrieved['used']:
+                    hospital_context['rag_last_ids']=[hit['id'] for hit in retrieved['hits']]
+                    messages[0]['content']+=retrieved['prompt']
+                    await websocket.send_json({'type':'hospital_guidance','response_id':generation,
+                        'guidance':{'intent':'rag','is_demo':HOSPITAL.config['is_demo'],'sources':retrieved['sources']}})
                 async for llm_chunk in llm.get_response_stream(
                     messages, tools=CHAT_TOOLS, tool_executor=chat_tool_executor
                 ):

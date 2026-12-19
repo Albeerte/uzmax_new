@@ -273,6 +273,8 @@ class HospitalKnowledge:
         return has(q,danger) or sudden_headache or medicine_overdose or headache_red_flag
 
     def headache_response(self, text, context, doctor, lang, prefix):
+        context.pop('rag_last_ids',None)
+        context['last_reference']='aid:headache'
         state=context.setdefault('headache',{})
         duration=reported_duration(text,lang)
         if duration:
@@ -343,6 +345,8 @@ class HospitalKnowledge:
             re.search(r'(?<!\w)'+re.escape(clean(alias))+r'(?:ni|ning|ga|dan|lar)?(?!\w)',q) for alias in item['aliases'])),None)
         if medicine or has(q,('dori','dorilar','zararsiz','medicine','medication','лекарств')):
             if medicine:
+                context.pop('rag_last_ids',None)
+                context['last_reference']='medicine:'+medicine['id']
                 reply=medicine['name']+': '+medicine['summary']+' '+medicine['warnings'][0]+' Yosh, allergiya va boshqa dorilarni hisobga olib, farmatsevt yoki shifokor bilan aniqlashtiring.'
             else:
                 reply='Hamma uchun mutlaqo zararsiz dori yo‘q. Dori nomini ayting: qo‘llanilishi va muhim ehtiyot choralarini ko‘rsataman. O‘zbekistondagi ro‘yxatdan o‘tish va retsept holatini Dorilar bo‘limidagi rasmiy reyestrdan tekshirish mumkin.'
@@ -358,6 +362,8 @@ class HospitalKnowledge:
             if not first_aid:
                 return result('first_aid','Avval joy xavfsizligini tekshiring. Hayotga xavf bo‘lsa 103 va yoningizdagi xodimni chaqiring. Qanday holat yuz berdi?',first_aid=None)
             card=first_aid
+            context.pop('rag_last_ids',None)
+            context['last_reference']='aid:'+card['id']
             reply=card['title']+': '+' '.join(card['steps'])+' '+' '.join(card['avoid'])
             answer=result('first_aid',reply,first_aid=card)
             answer['sources']=self.sources(card['source_ids'])
@@ -422,8 +428,9 @@ class HospitalKnowledge:
             return answer
         return None
 
-    def system_context(self):
+    def system_context(self, include_directory=True):
         return ('Shifoxona faktlarini faqat shu bazadan oling. Telefon yo‘q bo‘lsa kiritilmagan deb ayting; uydirmang. '
                 'is_demo=true bo‘lsa xarita va xonalar namunaviyligini ayting. Dorini mutlaqo zararsiz deb atamang, individual retsept yoki doza yozmang. '
                 'Dori holati rasmiy O‘zbekiston reyestrida tekshiriladi. Shoshilinch belgida 103 va xodim, oddiy navbat emas. '
-                +json.dumps(dict(name=self.config['name'],is_demo=self.config['is_demo'],robot_location=self.config['robot_location'],doctors=self.config['doctors']),ensure_ascii=False))
+                +json.dumps(dict(name=self.config['name'],is_demo=self.config['is_demo'],robot_location=self.config['robot_location'],
+                                 **({'doctors':self.config['doctors']} if include_directory else {})),ensure_ascii=False))

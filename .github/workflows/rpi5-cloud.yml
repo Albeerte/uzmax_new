@@ -1,9 +1,9 @@
 name: Raspberry Pi Yandex and DeepSeek API voice
 on:
   push:
-    paths: ['deploy/cloud/**', '*RPI5_CLOUD.sh', 'uzmax_server/agent/llm.py', 'uzmax_server/agent/speech_to_text.py', 'uzmax_server/agent/text_to_speech.py', 'uzmax_server/agent/hospital_knowledge.py', 'uzmax_server/agent/medicine_registry.py', 'uzmax_server/config/**', 'uzmax_server/main.py', 'tests/test_cloud_voice.py', 'tests/test_stt_streaming.py', 'tests/test_hospital_knowledge.py', 'tests/test_medicine_registry.py', 'tests/test_speech_numbers.py', 'tests/test_uzvoice_stt.py', 'uzmax_server/agent/uzvoice_stt.py', 'uzmax_server/agent/uzvoice_tts.py', 'tests/test_uzvoice_tts.py', '.github/workflows/rpi5-cloud.yml']
+    paths: ['deploy/cloud/**', '*RPI5_CLOUD.sh', 'uzmax_server/agent/llm.py', 'uzmax_server/agent/speech_to_text.py', 'uzmax_server/agent/text_to_speech.py', 'uzmax_server/agent/hospital_knowledge.py', 'uzmax_server/agent/contextual_rag.py', 'tests/test_contextual_rag.py', 'uzmax_server/agent/medicine_registry.py', 'uzmax_server/config/**', 'uzmax_server/main.py', 'tests/test_cloud_voice.py', 'tests/test_stt_streaming.py', 'tests/test_hospital_knowledge.py', 'tests/test_medicine_registry.py', 'tests/test_speech_numbers.py', 'tests/test_uzvoice_stt.py', 'uzmax_server/agent/uzvoice_stt.py', 'uzmax_server/agent/uzvoice_tts.py', 'tests/test_uzvoice_tts.py', '.github/workflows/rpi5-cloud.yml']
   pull_request:
-    paths: ['deploy/cloud/**', '*RPI5_CLOUD.sh', 'uzmax_server/agent/llm.py', 'uzmax_server/agent/speech_to_text.py', 'uzmax_server/agent/text_to_speech.py', 'uzmax_server/agent/hospital_knowledge.py', 'uzmax_server/agent/medicine_registry.py', 'uzmax_server/config/**', 'uzmax_server/main.py', 'tests/test_cloud_voice.py', 'tests/test_stt_streaming.py', 'tests/test_hospital_knowledge.py', 'tests/test_medicine_registry.py', 'tests/test_speech_numbers.py', 'tests/test_uzvoice_stt.py', 'uzmax_server/agent/uzvoice_stt.py', 'uzmax_server/agent/uzvoice_tts.py', 'tests/test_uzvoice_tts.py', '.github/workflows/rpi5-cloud.yml']
+    paths: ['deploy/cloud/**', '*RPI5_CLOUD.sh', 'uzmax_server/agent/llm.py', 'uzmax_server/agent/speech_to_text.py', 'uzmax_server/agent/text_to_speech.py', 'uzmax_server/agent/hospital_knowledge.py', 'uzmax_server/agent/contextual_rag.py', 'tests/test_contextual_rag.py', 'uzmax_server/agent/medicine_registry.py', 'uzmax_server/config/**', 'uzmax_server/main.py', 'tests/test_cloud_voice.py', 'tests/test_stt_streaming.py', 'tests/test_hospital_knowledge.py', 'tests/test_medicine_registry.py', 'tests/test_speech_numbers.py', 'tests/test_uzvoice_stt.py', 'uzmax_server/agent/uzvoice_stt.py', 'uzmax_server/agent/uzvoice_tts.py', 'tests/test_uzvoice_tts.py', '.github/workflows/rpi5-cloud.yml']
 jobs:
   cloud-arm64:
     runs-on: ubuntu-24.04-arm
@@ -31,6 +31,7 @@ jobs:
           .venv/bin/python -m unittest discover -s tests -p test_cloud_voice.py
           .venv/bin/python -m unittest discover -s tests -p test_stt_streaming.py
           .venv/bin/python -m unittest discover -s tests -p test_hospital_knowledge.py
+          .venv/bin/python -m unittest discover -s tests -p test_contextual_rag.py
           .venv/bin/python -m unittest discover -s tests -p test_medicine_registry.py
           .venv/bin/python -m unittest discover -s tests -p test_speech_numbers.py
           .venv/bin/python -m unittest discover -s tests -p test_uzvoice_stt.py

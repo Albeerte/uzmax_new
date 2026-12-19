@@ -1,5 +1,14 @@
 # RoboMed changes
 
+## v2026.12.19.9 — 2026-12-19
+
+- Added conditional local RAG: lexical/BM25 ranking of current hospital rules, public doctor data, map-derived directions and source-linked medical reference cards. No embedding downloads or new service dependencies.
+- Replaced the full duplicated doctor-directory prompt with up to four relevant complete chunks in a bounded 6,500-character context. Unrelated questions skip retrieval; follow-ups can refer to the last doctor or medical topic.
+- Queue context is read-only, current-patient-only and field-whitelisted. Emergency, registration confirmation and queue writes retain deterministic application guards.
+- Added source cards for generated answers, including internal hospital-rule titles and existing official reference links. Missing facts are explicitly marked; the medical reference remains not clinician-reviewed.
+- Verified actual Qwen + Fotima replies for consent and unknown photo-retention questions; unrelated arithmetic skipped RAG. No provider errors. Physical microphone/speaker playback and RPi hardware were not tested in this synthetic chat check.
+- Passed 135 Python tests, 12 JavaScript tests, source-card rendering/escaping and responsive layout checks.
+
 ## v2026.12.19.8 — 2026-12-19
 
 - Added a Qwen3.7 Flash preset and configurable OpenRouter output limit, history turns and reasoning toggle. Current private setup selects `qwen/qwen3.7-flash`, 256 output tokens, four recent turns and reasoning disabled. The public default remains `openrouter/free` unless a paid model is explicitly selected.

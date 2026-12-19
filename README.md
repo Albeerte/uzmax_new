@@ -8,6 +8,8 @@
 
 [Qwen3.7 Flash — tejamkor sozlama va byudjet hisobi](docs/OPENROUTER_ECONOMY_UZ.md)
 
+[Vaziyatga qarab lokal RAG — baza va manbalarga tayangan javoblar](docs/CONTEXTUAL_RAG_UZ.md)
+
 **[Barcha RoboMed API’lari — 50 HTTP endpoint, 2 WebSocket va tashqi xizmatlar](docs/ROBOMED_API_UZ.md)** · [Swagger (lokal)](http://127.0.0.1:1324/docs) · [OpenAPI JSON](docs/api/robomed-openapi.json)
 
 [UzVoiceLab STT + Fotima hamshira TTS sozlash](docs/UZVOICE_STT_UZ.md) · [Qo‘l qaltirashini tekshirish](docs/HAND_TREMOR_UZ.md) · [Versiyalar](CHANGELOG.md)
