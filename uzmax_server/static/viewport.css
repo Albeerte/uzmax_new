@@ -1,0 +1,189 @@
+/* Keep the robot dashboard inside the screen; only content panels may scroll. */
+html, body {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+}
+body {
+  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+  height: 100vh;
+  height: 100dvh;
+  display: flex;
+  flex-direction: column;
+}
+[hidden] { display: none !important; }
+nav {
+  position: relative;
+  flex: 0 0 56px;
+  min-height: 56px;
+  padding-inline: 16px;
+}
+.nav-logo, .nav-right { flex-shrink: 0; }
+.nav-logo { white-space: nowrap; margin-right: 16px; }
+.page-tabs { min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.page-tabs::-webkit-scrollbar { display: none; }
+.page-tab { flex-shrink: 0; white-space: nowrap; padding-inline: 12px; }
+.page {
+  position: relative;
+  padding: 12px;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+.page.active { display: flex; flex: 1 1 0; flex-direction: column; }
+.g3, .g2 { min-width: 0; min-height: 0; gap: 12px; align-items: stretch; }
+.g3 {
+  grid-template-columns: minmax(270px, .9fr) minmax(340px, 1.5fr) minmax(240px, .8fr);
+  flex: 1 1 0;
+}
+.g3 > .col:last-child { grid-column: auto; }
+.col { min-width: 0; min-height: 0; gap: 12px; }
+.card { min-width: 0; }
+.card-head { min-width: 0; flex: 0 0 auto; gap: 8px; flex-wrap: wrap; padding: 10px 12px; }
+.card-title { overflow-wrap: anywhere; }
+.card-body { padding: 12px; }
+.inp, select.psel { min-width: 0; }
+.btn { justify-content: center; }
+:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+:where(#chat-box, .col, .env-grid, .card-body, .patient-list, .patient-detail, .patient-form, .doctor-grid, .queue-board) {
+  scrollbar-width: thin;
+  scrollbar-color: var(--border2) transparent;
+  overscroll-behavior: contain;
+}
+
+/* Medical: camera/thermal, chat/voice and patient status fill three columns. */
+.medical-view-tabs { display: none; }
+#page-medical .col { overflow: hidden; }
+#page-medical .card { display: flex; flex-direction: column; min-height: 0; }
+[data-medical-pane="camera"] { display: grid; grid-template-rows: minmax(0, 1.1fr) minmax(0, .9fr); }
+.camera-card > :not(.cam-stage), .voice-card > *, .chat-compose { flex-shrink: 0; }
+.cam-stage { flex: 1 1 0; min-height: 0; aspect-ratio: auto; }
+.person-row { padding: 8px 12px; gap: 8px; }
+.person-row > div:last-child { min-width: 0; }
+.p-name, .p-sub { overflow-wrap: anywhere; }
+.p-avatar { width: 34px; height: 34px; font-size: 17px; }
+#thermal-live { flex: 1 1 0; min-height: 0; overflow: hidden; }
+#thermal-canvas { height: calc(100% - 56px); aspect-ratio: auto !important; object-fit: contain; background: #1e293b; }
+.thermal-stats { height: 56px; }
+.t-stat { padding: 8px 3px; }
+.t-val { font-size: 1rem; }
+.thermal-off { flex: 1 1 0; min-height: 0; padding: 16px; }
+.chat-card { flex: 1 1 0; }
+#chat-box { flex: 1 1 0; min-height: 0; max-height: none; overflow: auto; }
+#chat-box > .msg { flex: 0 0 auto; overflow-wrap: anywhere; }
+.chat-compose { padding: 10px 12px 12px; border-top: 1px solid var(--border); }
+.voice-card { flex: 0 0 auto; }
+.voice-hero { min-height: 88px; height: 88px; }
+.voice-orb { width: 60px; height: 60px; }
+.voice-ring { width: 110px; height: 110px; }
+.transcript-card { flex: 0 1 auto; max-height: 24%; }
+#stt-partial { min-height: 0 !important; overflow: auto; overflow-wrap: anywhere; }
+.patient-vitals-card { flex: 1 1 0; }
+.vitals-card { min-height: 0; overflow: auto; padding: 12px; }
+.vital-grid { min-width: 0; gap: 8px; }
+.vital-tile { min-width: 0; }
+.vital-value { overflow-wrap: anywhere; font-size: clamp(1rem, 1.45vw, 1.35rem); }
+.vital-sub { overflow-wrap: anywhere; }
+.vital-status-row { gap: 6px; flex-wrap: wrap; }
+
+/* Robot: connections stay visible; each control column has its own history. */
+#page-robot > .card { flex: 0 0 auto; margin-bottom: 12px !important; }
+#page-robot .g3 { overflow: hidden; }
+#page-robot .col { overflow: auto; padding: 0 2px 4px; }
+#page-robot .col > .card { flex-shrink: 0; }
+#page-robot .g3 > .col:nth-child(2) > .card:first-child { position: sticky; top: 0; z-index: 3; }
+.port-card { min-width: 0; padding: 9px 10px; gap: 7px; }
+.port-acts { flex-wrap: wrap; }
+#raw-dev { flex: 0 0 76px; width: 76px !important; }
+#raw-in { flex: 1 1 0; width: 0; }
+
+/* Patient summary and directory are fixed beside a separate details panel. */
+.patients-shell, .doctors-shell { width: 100%; max-width: none; margin: 0; flex: 1 1 0; min-height: 0; gap: 12px; }
+.patients-shell { display: grid; grid-template-columns: minmax(300px, .9fr) minmax(0, 1.1fr); grid-template-rows: auto minmax(0, 1fr); }
+.patients-shell > .card:first-child { grid-column: 1 / -1; }
+.patients-shell:has(#patient-detail-card[style*="none"]) { grid-template-columns: minmax(0, 1fr); }
+.patient-list-card, #patient-detail-card { min-height: 0; display: flex; flex-direction: column; }
+.patient-list { flex: 1 1 0; min-height: 0; overflow: auto; align-content: start; }
+.patient-detail { flex: 1 1 0; min-height: 0; overflow: auto; grid-template-columns: minmax(120px, .6fr) minmax(0, 1.4fr); align-items: start; padding: 12px; }
+.patient-detail > div { min-width: 0; }
+.patient-fields, .patient-history { grid-template-columns: minmax(0, 1fr); }
+#patient-editor-card { position: absolute; z-index: 50; inset: 12px; width: min(900px, calc(100% - 24px)); margin: auto; min-height: 0; flex-direction: column; box-shadow: 0 12px 48px #0f172a30, 0 0 0 100vmax #0f172a38; }
+#patient-editor-card .patient-form { flex: 1 1 0; min-height: 0; overflow: auto; align-content: start; }
+#patient-editor-card > :not(.patient-form) { flex: 0 0 auto; }
+
+/* Queue and directory stay visible together. */
+.doctors-shell { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: auto auto minmax(0, 1fr); }
+.doctors-shell > .card:nth-child(-n+2) { grid-column: 1 / -1; }
+.doctors-shell > .card:nth-child(n+3) { min-height: 0; display: flex; flex-direction: column; }
+.patients-summary { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.doctor-route-form { grid-template-columns: 1fr 1fr 1.4fr auto; }
+.doctor-grid, .queue-board { min-height: 0; overflow: auto; align-content: start; grid-template-columns: minmax(0, 1fr); }
+
+/* Settings: keep Save available while individual setting panels scroll. */
+#page-settings > div { max-width: none !important; margin: 0 !important; min-height: 0; flex: 1 1 0; display: grid !important; grid-template-columns: minmax(420px, 1.3fr) minmax(280px, 1fr); grid-template-rows: repeat(3, minmax(0, 1fr)); gap: 12px !important; }
+#page-settings > div > .card { display: flex; flex-direction: column; min-height: 0; }
+#page-settings > div > .card:first-child { grid-row: 1 / -1; }
+#page-settings .card-body { min-height: 0; overflow: auto; }
+#page-settings > div > .card:first-child > .card-body { display: flex; flex: 1 1 0; flex-direction: column; overflow: hidden; }
+#page-settings .env-grid { flex: 1 1 0; min-height: 0; overflow: auto; align-content: start; padding: 2px 6px 8px 2px; }
+.settings-actions { flex-shrink: 0; padding-top: 12px; border-top: 1px solid var(--border); }
+.settings-status { min-width: 0; overflow-wrap: anywhere; }
+#page-settings > .card { overflow: auto; }
+
+@media (max-width: 1100px) {
+  nav { padding-inline: 12px; }
+  .nav-logo { margin-right: 10px; }
+  .ws-pill span { display: none; }
+  .ws-pill { padding: 8px; }
+  .g3 { grid-template-columns: minmax(240px, .9fr) minmax(300px, 1.4fr) minmax(220px, .8fr); }
+  .card-head { padding: 8px 10px; }
+}
+@media (max-height: 720px) {
+  .page { padding: 8px; }
+  .g3, .col { gap: 8px; }
+  .voice-hero { height: 64px; min-height: 64px; }
+  #mic-btn { width: 46px; height: 46px; }
+  .card-head { padding-block: 8px; }
+  .vital-tile { min-height: 62px; padding: 9px; }
+  .vital-wide { min-height: 62px; }
+  .thermal-off span { font-size: 24px; }
+  .thermal-off p { font-size: .75rem; }
+  .thermal-off { padding: 10px; }
+}
+@media (max-width: 900px) {
+  .nav-logo { font-size: .95rem; gap: 6px; }
+  .nav-logo-dot { width: 28px; height: 28px; }
+  .page-tab { padding-inline: 10px; font-size: .78rem; }
+  .medical-view-tabs { display: flex; flex: 0 0 auto; gap: 6px; padding-bottom: 8px; }
+  .medical-view-tabs > button { flex: 1; padding-inline: 6px; }
+  #page-medical .g3 { display: flex; }
+  #page-medical .col { display: none; flex: 1; }
+  #page-medical[data-medical-view="camera"] [data-medical-pane="camera"] { display: grid; }
+  #page-medical[data-medical-view="chat"] [data-medical-pane="chat"],
+  #page-medical[data-medical-view="vitals"] [data-medical-pane="vitals"] { display: flex; }
+  #page-robot .g3 { display: flex; overflow-x: auto; }
+  #page-robot .col { flex: 0 0 min(90vw, 340px); }
+  #page-robot > .card > div:last-child { padding: 8px !important; gap: 8px !important; }
+  .port-card { padding: 8px; }
+  .port-title { font-size: .75rem; }
+  .port-icon { display: none; }
+  .port-acts .btn { padding: 5px; font-size: .68rem; }
+  .patients-shell { display: flex; }
+  .patients-shell > .card:first-child { flex: 0 0 auto; }
+  .patient-list-card, #patient-detail-card { flex: 1 1 0; }
+  .patients-toolbar { grid-template-columns: minmax(0, 1fr) auto; }
+  .patients-toolbar > input { grid-column: 1 / -1; }
+  .patients-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+  .patients-summary .vital-tile { min-height: 50px; padding: 8px; }
+  .patient-detail { grid-template-columns: minmax(100px, .6fr) minmax(0, 1fr); }
+  .doctors-shell { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto minmax(0, 1fr) minmax(0, 1fr); }
+  .doctor-route-form { grid-template-columns: 1fr 1fr; }
+  #page-settings > div { display: flex !important; flex-direction: column; overflow: auto; }
+  #page-settings > div > .card { flex: 0 0 auto; max-height: 50vh; }
+  #page-settings > div > .card:first-child { flex-basis: 80vh; max-height: none; }
+  #page-settings .env-grid { grid-template-columns: minmax(0, 1fr); }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
+}

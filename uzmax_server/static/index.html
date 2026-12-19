@@ -103,26 +103,7 @@
     }
     .full-btn:hover{background:var(--brand-lt);border-color:var(--brand);color:var(--brand);}
     .full-btn svg{width:17px;height:17px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;}
-    body.full-view{
-      overflow:hidden;
-      background:var(--surface);
-    }
-    body.full-view nav{
-      position:fixed;left:0;right:0;top:0;
-    }
-    body.full-view .page.active{
-      height:calc(100vh - 56px);
-      overflow:auto;
-      padding:14px;
-      margin-top:56px;
-    }
-    body.full-view .g3{
-      grid-template-columns:minmax(320px, .9fr) minmax(420px, 1.35fr) minmax(280px, .8fr);
-      height:100%;
-    }
-    body.full-view #chat-box{height:calc(100vh - 316px);min-height:260px;}
-    body.full-view .cam-stage{min-height:360px;}
-    body.full-view .cam-stage video{height:100%;object-fit:cover;}
+    body.full-view{background:var(--surface);}
 
     /* ── PAGES ─────────────────────────────────────────────── */
     .page{display:none;padding:20px;animation:fadeUp .18s ease;}
@@ -678,6 +659,7 @@
       .patients-summary{grid-template-columns:1fr;}
     }
   </style>
+  <link rel="stylesheet" href="/static/viewport.css?v=20261218">
 </head>
 <body>
 
@@ -721,14 +703,19 @@
 <!-- ══════════════════════════════════════════
      PAGE — MEDICAL AI
 ══════════════════════════════════════════ -->
-<div class="page active" id="page-medical">
+<div class="page active" id="page-medical" data-medical-view="chat">
+  <div class="medical-view-tabs" role="group" aria-label="Medical panels">
+    <button class="btn btn-ghost btn-sm" data-medical-view="camera" aria-pressed="false" onclick="setMedicalView('camera')">Camera & Thermal</button>
+    <button class="btn btn-blue btn-sm" data-medical-view="chat" aria-pressed="true" onclick="setMedicalView('chat')">Chat & Voice</button>
+    <button class="btn btn-ghost btn-sm" data-medical-view="vitals" aria-pressed="false" onclick="setMedicalView('vitals')">Patient Vitals</button>
+  </div>
   <div class="g3">
 
     <!-- LEFT: Camera + Thermal -->
-    <div class="col">
+    <div class="col" data-medical-pane="camera">
 
       <!-- Camera card -->
-      <div class="card">
+      <div class="card camera-card">
         <div class="card-head">
           <span class="card-title">📷 Camera · Face ID</span>
           <div style="display:flex;align-items:center;gap:8px;">
@@ -761,7 +748,7 @@
       </div>
 
       <!-- Thermal camera card -->
-      <div class="card">
+      <div class="card thermal-card">
         <div class="card-head">
           <span class="card-title">🌡 Thermal Camera — MLX90640</span>
           <div style="display:flex;align-items:center;gap:8px;">
@@ -803,9 +790,9 @@
     </div><!-- /left -->
 
     <!-- CENTER: Chat -->
-    <div class="col">
+    <div class="col" data-medical-pane="chat">
 
-      <div class="card" style="min-height:280px;">
+      <div class="card chat-card">
         <div class="card-head">
           <span class="card-title">💬 AI Chat</span>
           <select class="btn btn-ghost btn-sm" id="lang-sel" onchange="setLang(this.value)"
@@ -824,7 +811,7 @@
       </div>
 
       <!-- Voice controls -->
-      <div class="card">
+      <div class="card voice-card">
         <div class="card-head">
           <span class="card-title">🎙 Voice</span>
           <div style="display:flex;gap:14px;align-items:center;">
@@ -874,12 +861,12 @@
     </div><!-- /center -->
 
     <!-- RIGHT: Partial outputs -->
-    <div class="col">
-      <div class="card">
+    <div class="col" data-medical-pane="vitals">
+      <div class="card transcript-card">
         <div class="card-head"><span class="card-title">📝 STT Partial</span></div>
         <div id="stt-partial" style="padding:12px 14px;min-height:56px;font-size:.86rem;color:var(--muted);font-style:italic;">—</div>
       </div>
-      <div class="card">
+      <div class="card patient-vitals-card">
         <div class="card-head"><span class="card-title">📋 Patient Vitals</span></div>
         <div class="vitals-card">
           <div class="vital-grid">
@@ -1279,7 +1266,7 @@
       </div>
     </div>
 
-    <div class="card">
+    <div class="card patient-list-card">
       <div class="card-head"><span class="card-title">Patients and persons</span></div>
       <div class="patient-list" id="patients-list">
         <div class="patient-empty">Loading patients...</div>
@@ -1465,6 +1452,17 @@ function showPage(name) {
   if (name === 'doctors') loadDoctorsQueue();
 }
 
+function setMedicalView(name) {
+  if (!['camera', 'chat', 'vitals'].includes(name)) return;
+  document.getElementById('page-medical').dataset.medicalView = name;
+  document.querySelectorAll('.medical-view-tabs button').forEach(button => {
+    const active = button.dataset.medicalView === name;
+    button.setAttribute('aria-pressed', String(active));
+    button.classList.toggle('btn-blue', active);
+    button.classList.toggle('btn-ghost', !active);
+  });
+}
+
 function setFullViewState(on) {
   document.body.classList.toggle('full-view', on);
   const openIcon = document.getElementById('full-icon-open');
@@ -1568,7 +1566,7 @@ function openPatientEditor(personId=null){
   document.getElementById('patient-image').value = '';
   document.getElementById('patient-form-status').textContent = '';
   resetPatientImagePreview(patient);
-  document.getElementById('patient-editor-card').style.display = 'block';
+  document.getElementById('patient-editor-card').style.display = 'flex';
   document.getElementById('patient-first-name').focus();
 }
 
@@ -1751,7 +1749,7 @@ function renderPatientDetail(patient){
   const card = document.getElementById('patient-detail-card');
   const box = document.getElementById('patient-detail');
   if (!card || !box || !patient) return;
-  card.style.display = 'block';
+  card.style.display = 'flex';
   const idBadge = document.getElementById('patient-detail-id');
   if (idBadge) idBadge.textContent = patient.person_id || '';
   const name = patient.full_name || `${patient.first_name || ''} ${patient.last_name || ''}`.trim() || 'Unnamed patient';
