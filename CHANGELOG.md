@@ -1,5 +1,12 @@
 # RoboMed changes
 
+## v2026.12.21.4 — 2026-12-21
+
+- Added the requested genuinely flat white ornament net: one connected solid, 210.4 × 225.8 × 0.6 mm, lying at Z=0..0.6 mm. The previous curved one-piece cage is preserved separately.
+- Developed four side wings using reference side/meridian arc lengths and six joining tabs; included an SVG showing forming roots. The net must be shaped during installation; physical PLA/PETG forming, deformation and full-cap fit remain unverified.
+- Supplied a new black base for 0.6 mm white material, with 0.15 mm side clearance and 0.20 mm adhesive depth. Included a clearly labeled formed-reference 3MF, not as the flat white print file.
+- Verified exported flat STL connectivity, constant thickness, horizontal caps/vertical walls, zero bed offset and footprint below 280 mm. Checked the intended formed reference, sensor rim and unchanged head checksum; rendered the actual flat net and reference assembly.
+
 ## v2026.12.21.3 — 2026-12-21
 
 - Added a new doppi variant with exactly one physically connected white ornament and one matching black base. Fine visible joining lines, an upper border and four side ribs connect the motifs; a 3 mm rear relief helps installation. Previous 128-piece kit is preserved.
