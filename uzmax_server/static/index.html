@@ -728,7 +728,7 @@
           <span class="card-title">📷 Camera · Face ID</span>
           <div style="display:flex;align-items:center;gap:8px;">
             <label class="tgl-group">
-              <label class="tgl"><input type="checkbox" id="tgl-face"><span class="tgl-track"></span></label>
+              <label class="tgl"><input type="checkbox" id="tgl-face" aria-label="Enable Face ID"><span class="tgl-track"></span></label>
               Enable
             </label>
             <span class="badge b-muted" id="face-badge">Standby</span>
@@ -1427,10 +1427,21 @@
 
 const SERVER_ORIGIN = location.protocol === 'file:' ? 'http://127.0.0.1:5000' : '';
 const WS_ORIGIN = location.protocol === 'file:' ? '127.0.0.1:5000' : location.host;
+const pairedDevice = !!document.querySelector('meta[name="robomed-paired"]');
 const nativeFetch = window.fetch.bind(window);
 window.fetch = (resource, options) => {
   if (typeof resource === 'string' && resource.startsWith('/')) {
-    return nativeFetch(SERVER_ORIGIN + resource, options);
+    const request = nativeFetch(SERVER_ORIGIN + resource, options);
+    if (pairedDevice && resource.startsWith('/api/faces/')) {
+      return request.then(response => {
+        if (response.status === 401) {
+          stopFaceCamera();
+          setFaceUi('error', null, 'Ulanish tugadi. RoboMed kompyuteridan yangi QR kod oling.');
+        }
+        return response;
+      });
+    }
+    return request;
   }
   return nativeFetch(resource, options);
 };
@@ -3762,7 +3773,7 @@ async function pollStatus() {
     DEVS.forEach(dev=>{ if(d[dev]) setDev(dev,d[dev].connected,d[dev].port); });
   }catch{}
 }
-pollStatus(); setInterval(pollStatus,8000); scanPorts();
+if (!pairedDevice) { pollStatus(); setInterval(pollStatus,8000); scanPorts(); }
 
 
 // ── Movement ──────────────────────────────────────────────────
@@ -4508,9 +4519,33 @@ updateTempVitals(null);
 updatePersonVitals('', 'Camera standby');
 initHeadGauge();
 setHeadAngleUi(90, 'Angle');
-initThermalState();
-buildSettingsUI();
-loadSettings();
+if (pairedDevice) {
+  // The phone camera and the robot's thermal sensor are in different places.
+  document.querySelector('.thermal-card').hidden = true;
+  document.querySelector('[data-medical-pane="camera"]').style.gridTemplateRows = 'minmax(0,1fr)';
+  document.querySelector('button[data-medical-view="camera"]').textContent = 'Camera · Face ID';
+  const notice = document.createElement('div');
+  notice.style.cssText = 'padding:8px 14px;font-size:.78rem;color:var(--text2)';
+  notice.textContent = 'Ulangan qurilma · Enable yoqilganda yuz tasvirlari RoboMed serveriga yuboriladi.';
+  document.querySelector('.camera-card .card-head').after(notice);
+  const disconnect = document.createElement('button');
+  disconnect.className = 'btn btn-ghost btn-sm';
+  disconnect.textContent = 'Uzish';
+  disconnect.onclick = async () => {
+    stopFaceCamera();
+    await fetch('/unpair', {method:'POST'});
+    location.replace('/');
+  };
+  document.getElementById('new-patient-btn').parentNode.append(disconnect);
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden && faceEnabled) { stopFaceCamera(); setFaceUi('standby'); }
+  });
+} else {
+  initThermalState();
+  buildSettingsUI();
+  loadSettings();
+}
+if (new URLSearchParams(location.search).get('view') === 'camera') setMedicalView('camera');
 renderCustomGestures();
 </script>
 </body>

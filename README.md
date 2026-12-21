@@ -130,6 +130,29 @@ chat and patient check-in remain available; public AI use can consume configured
 provider credits. Use `http://127.0.0.1:1324/` on the server computer for local
 administration. Forwarded requests never receive local-operator access.
 
+### Pair a remote camera with the running local kiosk
+
+Run RoboMed on loopback port 1324 with the public access wrapper. Point the HTTPS
+tunnel at loopback port 1327 only. Keep port 1329 on the robot computer.
+With the cloud dependencies installed, run the following from the repository root.
+
+```sh
+python -m pip install "qrcode>=8,<9"
+python deploy/cloud/paired_camera.py --origin https://your-tunnel.example
+```
+
+On the robot computer open http://127.0.0.1:1329/ and scan the QR code on a
+trusted device or click the link there. Each code works once for 10 minutes.
+Tap **Ulanish**, then **Camera · Face ID → Enable** and allow the browser camera.
+The device uses the robot server's regular registration, check-in and chat.
+Enabling the camera sends face images to the robot and can create local records.
+Only use it with consent. A recognized face can trigger check-in.
+**Uzish** disconnects the browser. Pairing expires after eight hours or on gateway restart.
+
+Unpaired access is closed by default. Optionally pass `--demo 1328` for a separate
+guest server with isolated data and restricted chat. Never use the kiosk as the demo.
+Patient lists, settings, thermal hardware, reset and robot commands stay local.
+
 ### Raspberry Pi desktop icon
 
 Use Raspberry Pi OS 64-bit. Install once:

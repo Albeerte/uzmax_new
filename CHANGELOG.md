@@ -1,5 +1,11 @@
 # RoboMed changes
 
+## v2026.12.21.12 — 2026-12-21
+
+- Pair trusted browsers to the running local kiosk via a single-use QR code. Share camera recognition, registration, queue, map and voice chat while keeping administrative controls local.
+- Keep face embeddings and snapshot paths on the server. Isolate unpaired visitors from the kiosk.
+- Verified camera start/stop and registration start/cancel through HTTPS with a synthetic camera. Real face matching, microphone audio and physical hardware were not tested.
+
 ## v2026.12.21.11 — 2026-12-21
 
 - Keep the offered specialist and map when confirming a booking. Ask before booking ambiguous speech and keep nasal clarifications tied to the previous question.
