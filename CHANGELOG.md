@@ -1,5 +1,12 @@
 # RoboMed changes
 
+## v2026.12.21.2 — 2026-12-21
+
+- Added a printable doppi glue kit based on the latest 144 × 167 × 54.079 mm cap: one connected black base with blind grooves and 128 separate white inlays, retaining the existing visible ornament and flush finish.
+- Grooves include 0.10 mm clearance per side and 0.20 mm adhesive depth below the 0.60 mm white inlay. No hidden carrier that would detach black ring interiors was added.
+- Included two white print plates, individual part STLs, a 3MF assembly, named GLB, small fit coupons, source cap, independent build/verification scripts and Uzbek assembly instructions in the downloadable archive.
+- Validated every exported STL, both print plates, 3MF units, thermal opening and unchanged head checksum. Rendered assembly/exploded/black/white views and tested per-part STL selection in the local 3D viewer. Actual print/glue fit remains unverified; use the coupons first.
+
 ## v2026.12.21.1 — 2026-12-21
 
 - Switched the example cloud profile to Yandex streaming STT and Yandex `yulduz` TTS (`friendly`) with OpenRouter; saved private configuration selects the same providers. Provider choices remain editable. Added RPi setup and validation instructions.

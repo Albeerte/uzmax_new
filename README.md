@@ -1,5 +1,7 @@
 # UzMAX — Hospital Assistant Robot
 
+**[Do‘ppi: oq bezaklarni alohida yopishtirish uchun STL to‘plami](cad/doppi-glue/README_UZ.md)**
+
 ## Raspberry Pi 5 — Yandex STT/TTS + OpenRouter
 
 **[Yandex ovozi + OpenRouter: sozlash, RPi buyruqlari va suhbat sinovlari](docs/YANDEX_OPENROUTER_CHAT_UZ.md)**
