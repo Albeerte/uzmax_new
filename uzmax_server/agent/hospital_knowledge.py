@@ -212,7 +212,8 @@ class HospitalKnowledge:
             score = 6 if matches_term(q,doctor['specialty']) else 0
             if clean(doctor['name']) in q:
                 score += 8
-            elif any(len(part)>4 and matches_term(q,part) for part in clean(doctor['name']).split()):
+            elif any(len(part)>4 and part not in {'qabul','shifokori','shifokor','doktor'}
+                     and matches_term(q,part) for part in clean(doctor['name']).split()):
                 score += 7
             for keyword in doctor.get('keywords',[]):
                 word=clean(keyword)
@@ -344,7 +345,7 @@ class HospitalKnowledge:
             }[lang]
         else:
             acknowledgement={
-                'uz-UZ':f'Bosh og‘rig‘i {known} davom etayotganini tushundim. ' if known else 'Davomiyligini aniq bilmasangiz ham, ',
+                'uz-UZ':f'Bosh og‘rig‘i {known} davom etayotganini tushundim. ' if known else 'Tushundim. ',
                 'en-US':f'I understand the headache has lasted {known}. ' if known else 'Even if you are unsure of the duration, ',
                 'ru-RU':f'Понимаю, головная боль длится {known}. ' if known else 'Даже если длительность точно неизвестна, ',
             }[lang]
@@ -362,7 +363,7 @@ class HospitalKnowledge:
                 'en-US':'Do you have other symptoms?',
                 'ru-RU':'Есть ли другие симптомы?',
             })[lang]
-            if known:
+            if known or lang == 'uz-UZ':
                 care=care[0].upper()+care[1:]
             reply=acknowledgement+care+prefix+location+' '+question
             state['followup_asked']=True
@@ -372,6 +373,13 @@ class HospitalKnowledge:
 
     def respond(self, text, context, lang='uz-UZ', person_name=''):
         q = clean(text)
+        if lang == 'uz-UZ' and q.strip(' .!?') in ('rahmat', 'katta rahmat', 'raxmat', 'rahmat sizga'):
+            context.pop('offered_queue', None)
+            context.pop('nose_question', None)
+            context.pop('awaiting_headache_symptoms', None)
+            if context.get('medical'):
+                context['medical'] = {'context_symptoms': context['medical'].get('context_symptoms', [])}
+            return dict(intent='thanks', reply='Arzimaydi. Salomat bo‘ling!', sources=[], is_demo=self.config['is_demo'])
         intent = medical.classify(q, context)
         duration = reported_duration(q)
         prior = context.get('medical', {})
@@ -386,6 +394,16 @@ class HospitalKnowledge:
             context.pop('nose_question', None)
             if prior:
                 context['medical'] = {'context_symptoms': prior['context_symptoms']}
+            if lang == 'uz-UZ' and re.fullmatch(r'(?:(?:ha|hozir|ham|yana) )*(?:qonaya[pb](?:ti|di)|qon kelyapti)[.!?]*', q):
+                context.pop('offered_queue', None)
+                return dict(intent='clarify', reply='Qon ko‘p ketayotgan bo‘lsa, darhol xodimni chaqiring yoki 103 ga qo‘ng‘iroq qiling. Qayerdan qon kelyapti?',
+                            sources=self.sources(['uz_103']), is_demo=self.config['is_demo'])
+            if (lang == 'uz-UZ' and not self.emergency(q) and
+                    re.search(r'\b(?:sababini|sababi nima|nimadan boldi)\b', q) and
+                    not re.search(r'\b(?:ogri|qon|dori|isitma|harorat|navbat|doktor|shifokor|xona raqam)', q)):
+                context.pop('offered_queue', None)
+                return dict(intent='clarify', reply='Nima bo‘lganini aniq tushunmadim. Qaysi alomatni sezgandingiz?',
+                            sources=[], is_demo=self.config['is_demo'])
             return self._respond(text, context, lang, person_name)
         meta = medical.describe(q, context, intent, duration)
         context.pop('rag_last_ids', None)
@@ -401,6 +419,10 @@ class HospitalKnowledge:
         if emergency and (topic != 'nosebleed' or has(q, ('hushsiz','nafas olmayap','insult','zahar','yurak xuruji'))
                           or self.emergency(re.sub(r'qon ketmoqda|qon toxtamay|qattiq qon', '', q))):
             answer = self._respond(text, context, lang, person_name)
+        elif intent == 'NASAL_COLOR_CHANGE' and lang == 'uz-UZ':
+            answer = dict(intent='symptom_followup', sources=[], is_demo=self.config['is_demo'],
+                          reply='Burun rangining o‘zgarishi sababini chat orqali aniqlab bo‘lmaydi. Iltimos, navbatchi shifokorga ko‘rsating.')
+            meta.update(next_action='CLINICAL_REVIEW')
         elif intent in medical.NASAL and lang == 'uz-UZ':
             doctor = self.choose_doctor('lor', {}, fallback=False) or self.doctor(1)
             context['doctor_id'] = doctor['id']
@@ -423,6 +445,8 @@ class HospitalKnowledge:
                     'NASAL_DISCHARGE':'Burningizdan suyuqlik qachondan beri kelyapti?',
                     'NASAL_UNCLEAR':'Burningiz bitganmi, suyuqlik kelyaptimi yoki qonayaptimi?',
                 }[intent]
+                if intent == 'NASAL_UNCLEAR' and 'qoray' in q:
+                    answer['reply'] = 'Burningiz rangi o‘zgardimi yoki burningiz qonadimi?'
         elif intent == 'BREATHING_DIFFICULTY' and lang == 'uz-UZ':
             answer = dict(intent='emergency', is_demo=self.config['is_demo'],
                           reply='Nafasingiz qisilyapti. Darhol navbatchi xodimni chaqiring. Nafas olish juda qiyin bo‘lsa yoki gapira olmasangiz, 103 ga qo‘ng‘iroq qiling.',
@@ -610,8 +634,20 @@ class HospitalKnowledge:
                 'ru-RU':'Сначала зарегистрируйтесь по имени и фамилии, затем назовите врача и попросите записать в очередь. Вопрос о порядке записи очередь не меняет.',
             }[lang],doctor=doctor)
         booking=has(q,('yozing','yozib','yozil','navbatga ol','navbatga qosh','royxatga ol','qabul qiling','book me','join queue','запишите','записаться'))
-        if queue_offered and short_answer in ('ha','xa','mayli','albatta','ha albatta','yozing','yes','да'):
+        target = self.choose_doctor(q, {}, fallback=False)
+        if re.search(r'\byoz\b', q) and (target or queue_offered or has(q, ('qabul', 'navbat', 'shifokor', 'doktor'))):
             booking=True
+        if queue_offered and short_answer in ('ha','xa','aha','mayli','albatta','ha albatta','aha albatta','yozing','yes','да'):
+            booking=True
+        if booking and re.search(r'\b(?:yozib bermang|yozib qoyma|yozma|yozmaslik|yozilmayman|yozish kerak emas)\b', q):
+            return result('booking_declined','Tushundim, yangi navbatga yozmayman.')
+        if booking and not target and re.search(r'\bkuch (?:shifokor|doktor)', q):
+            eye = self.choose_doctor('oftalmolog', {}, fallback=False)
+            if eye:
+                context.update(doctor_id=eye['id'], offered_queue=True)
+                return result('clarify', 'Ko‘z shifokori, ya’ni oftalmolog qabuliga yozilmoqchimisiz?')
+        if booking and not target and re.search(r'\b(?!meni |shu |osha |bir |bu |iltimos |ha |qabul )\w+ (?:shifokori|doktori)', q):
+            return result('clarify','Qaysi mutaxassisga yozilmoqchisiz?')
         if booking:
             context['doctor_id']=doctor['id']
             return result('booking_request','',doctor=doctor,route=self.route(doctor['id'],lang=lang),action='book')

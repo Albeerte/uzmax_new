@@ -1,7 +1,8 @@
 """Turn-local Uzbek medical routing. The caller owns the per-patient context."""
 import re
 
-NOSE = r"\b(?:burn(?:im|i|ingiz|ing)|burun(?:im|i|ingiz)?)(?:dan|da|ni|ning)?\b"
+NOSE = r"\b(?:burn(?:im|i|ingiz|ing)|burun(?:im|i|ingiz)?)(?:dan|da|ni|ning|ga)?\b"
+OTHER_SITE = r"\b(?:qol|oyoq|oyog|ogiz|ogz|quloq|qulog|tish|barmoq|barmog|yuz|lab|koz|tomog|tomoq|tizza|bosh|qorin|milk)(?:im|i|idan|dan|ga)\w*|\b(?:jarohat|yara|hayz|siydik|najas|qus|tupuk|yotal)\w*"
 BLOOD = r"\b(?:qona(?:di|gan|y|sh|moq|b)|qon\s+(?:(?:juda )?kop )?(?:kel|ket|oq|chiq|bor|toxta)|qon\s*$)"
 BURN = r"\b(?:burn(?:s|ed|ing)?|kuy(?:di|ib|gan|ish|dir|yap)\w*|qaynoq suv|ожог\w*)\b"
 HEAD = r"\bbosh(?:im|ingiz|i)?\s+(?:\w+\s+){0,3}ogri"
@@ -22,7 +23,7 @@ QUESTIONS = {
     "weak": "Hozir boshingiz aylanyaptimi yoki kuchli holsizlik bormi?",
 }
 NASAL = {"NOSEBLEED", "ACTIVE_NOSEBLEED", "NASAL_CONGESTION", "NASAL_DISCHARGE", "NASAL_UNCLEAR"}
-YES = {"ha", "xa", "ha bor", "bor", "albatta", "ha hozir ham", "hali ham"}
+YES = {"ha", "xa", "aha", "aha albatta", "ha albatta", "ha bor", "bor", "albatta", "ha hozir ham", "hali ham"}
 NO = {"yoq", "yoq hozir emas", "hozir yoq", "toxtadi", "yoq toxtadi", "toxtagan"}
 STOPPED = r"\b(?:toxtadi|toxtagan\b|qonamay|qon kelmay|qon yoq)"
 CONTINUING = r"\b(?:toxtamay|toxtamadi|toxtagani yoq)"
@@ -36,22 +37,28 @@ def classify(q, context):
     blood = bool(re.search(BLOOD, q))
     prior = context.get("medical", {})
     prior_bleed = prior.get("intent") in {"NOSEBLEED", "ACTIVE_NOSEBLEED"}
+    # A short response such as "qonayapti" can answer the preceding nasal
+    # clarification. Do not infer the site from unrelated or older turns.
+    nasal_answer = prior.get("intent") == "NASAL_UNCLEAR" and bool(prior.get("next_question"))
+    short_nasal = nasal_answer and not re.search(OTHER_SITE, q) and len(q.split()) <= 8
     follow = context.get("nose_question")
     stopped = bool(re.search(STOPPED, q))
     continuing = bool(re.search(CONTINUING, q))
     active = bool(re.search(r"\b(?:qonaya[pb]|qonamoqda|qon (?:kel|ket|oq|chiq)(?:a?ya[pb]|moqda)|toxtamay)", q))
     if re.search(r"\b(?:qonamadi|qonamagan|qonash yoq)\b", q):
         blood = False
-    if (nose and blood) or "nosebleed" in q or (prior_bleed and (blood or continuing) and not re.search(
-            r"\b(?:qolim|oyogim|ogzim|qulogim|tishim|jarohat|yara)\w*", q)):
+    if (nose and blood) or "nosebleed" in q or (short_nasal and (blood or continuing)) or (
+            prior_bleed and (blood or continuing) and not re.search(OTHER_SITE, q)):
         if not stopped and (active or continuing or "hozir" in q or "hali ham" in q):
             return "ACTIVE_NOSEBLEED"
         return "NOSEBLEED"
     if re.search(BURN, q):
         return "BURN_INJURY"
-    if nose and re.search(r"\b(?:bit|tiqil|dimlan)", q):
+    if short_nasal and re.search(r"\b(?:rangi|qoray|tusi)", q):
+        return "NASAL_COLOR_CHANGE"
+    if (nose or short_nasal) and re.search(r"\b(?:bit|tiqil|dimlan)", q):
         return "NASAL_CONGESTION"
-    if nose and re.search(r"\b(?:suv|suyuqlik|oqyap|oqayap|oqmoqda|shilimshiq)", q):
+    if (nose or short_nasal) and re.search(r"\b(?:suv|suyuqlik|oqyap|oqayap|oqmoqda|shilimshiq)", q):
         return "NASAL_DISCHARGE"
     if prior_bleed and (follow or prior.get("currently_active") is True):
         if re.search(r"\b(?:holsiz|boshimni ur|zarbadan|boshimga zarba|kop qon|qon kop|qon juda kop)", q):

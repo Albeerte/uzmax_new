@@ -1,61 +1,45 @@
-# RoboMed — Pi 5 uchun UzVoice/Fotima + OpenRouter yoki DeepSeek
+# RoboMed — Raspberry Pi 5 uchun ovozli suhbat
 
-Settings’da STT, TTS va LLM mustaqil tanlanadi. Yangi namuna o‘zbekcha **UzVoiceLab STT + Fotima hamshira TTS + OpenRouter `openrouter/free`** bilan ishlaydi. Yandex, DeepSeek va OpenAI ham tanlanadi. Kamera, yuz tanish, bemor ro‘yxati, navbat va ESP32 USB boshqaruvi Pi’da ishlaydi. Suhbat uchun internet va tanlangan xizmatlarning ishlaydigan API kalitlari kerak.
+Yandex SpeechKit nutqni matnga va javobni ovozga aylantiradi. Jonli matn uchun Yandex STT rejimini **Jonli matn** qilib qoldiring. Suhbat uchun OpenRouter yoki Gemini tanlanadi.
 
-UzVoiceLab va `yandex_stream` gap davomida **STT Partial** panelini yangilaydi. `Jonli` belgisi gapirilayotganini, `Yakuniy` esa tanish tugaganini bildiradi. Yakuniy matn keyingi tinglash boshlanguncha panelda qoladi. Interrupt yoki yangi tinglash eski stream’ni bekor qiladi. `yandex_sync` tanlovi faqat yakuniy matn beradi.
+## O‘rnatilgan dasturni GitHub orqali yangilash
 
-## Mavjud lokal o‘rnatishdan o‘tish
-
-Agar terminal hali Alloma yoki Qwen modelini yuklayotgan bo‘lsa, API rejimi uchun bu yuklashni `Ctrl+C` bilan to‘xtatishingiz mumkin. Model fayllari saqlanadi. Lokal ilova yoki `robomed-offline` servisi 1324 portni ishlatayotgan bo‘lsa, avval uni to‘xtating:
+Serverni o‘z terminalida Ctrl+C bilan to‘xtating. Pi’dagi loyiha papkasida bajaring.
 
 ```bash
 cd ~/robomed
-# Faqat offline servis o‘rnatilgan bo‘lsa:
-bash deploy/offline/service.sh stop
-git pull --ff-only
+git pull --ff-only origin main && bash START_RPI5_CLOUD.sh
+```
+
+Git mahalliy o‘zgarishlar sababli to‘xtasa, `git status` bilan ularni tekshiring. Maxfiy kalitlar saqlanadigan `uzmax_server/.env` Git orqali tarqatilmaydi. Versiyani Settings sahifasidan yoki `cat VERSION` bilan tekshiring.
+
+## Birinchi o‘rnatish
+
+```bash
+git clone https://github.com/Albeerte/uzmax_new.git ~/robomed
+cd ~/robomed
 bash INSTALL_RPI5_CLOUD.sh
-```
-
-Yangi qurilmada avval `git clone https://github.com/Albeerte/uzmax_new.git ~/robomed` bajaring. Raspberry Pi OS Bookworm/Trixie **64-bit** kerak. O‘rnatuvchi mos `.venv` ni qayta ishlatadi; Trixie Python 3.13 bo‘lsa ilova uchun shaxsiy Python 3.11 tayyorlaydi. Yandex paketlari va yuz tanish modellari o‘rnatiladi. LLM/Whisper kompilyatsiyasi va katta nutq/suhbat modeli yuklamalari bajarilmaydi. Birinchi marta guruh ruxsatlari qo‘shilgan bo‘lsa qayta login yoki reboot qiling.
-
-## Kalitlarni kiritish
-
-O‘zbekcha STT va Fotima hamshira TTS uchun [UzVoiceLab ulanishi](UZVOICE_STT_UZ.md) bor: `STT_PROVIDER=uzvoice` va `TTS_PROVIDER=uzvoice` tanlang. Ikkala tanlov launcher tomonidan saqlanadi. Faqat o‘zbekcha UzVoice rejimida Yandex kaliti talab qilinmaydi; ruscha/inglizcha Yandex yo‘li uchun kerak.
-
-Yandex Cloud’da SpeechKit uchun service account yarating. Unga tegishli katalogda `ai.speechkit-stt.user` va `ai.speechkit-tts.user` rollari kerak. Service account API kalitini yarating va SpeechKit uchun kerakli scope/ruxsatlarni belgilang. API kaliti shu account katalogini o‘zi tanlaydi; STT so‘roviga `folderId` yuborilmaydi. [Yandex STT so‘rovi](https://yandex.cloud/en/docs/speechkit/stt/api/request-api), [autentifikatsiya](https://yandex.cloud/en/docs/speechkit/concepts/auth).
-
-[DeepSeek kalitlar sahifasidan](https://platform.deepseek.com/api_keys) ishlaydigan kalit oling. Standart model `deepseek-flash`, manzil `https://api.deepseek.com`. [Rasmiy API yo‘riqnomasi](https://api-docs.deepseek.com/).
-
-Pi terminalida:
-
-```bash
-# Faqat .env hali yo‘q bo‘lsa yangi namunadan boshlang:
-if [ ! -f uzmax_server/.env ]; then cp deploy/cloud/cloud.example.env uzmax_server/.env; fi
-.venv/bin/python deploy/cloud/configure.py
-```
-
-Konfigurator `.env` ichidagi tanlovga qarab faqat kerakli xizmatlarning kalitlarini so‘raydi. Yangi namunada UzVoice va OpenRouter kalitlari kerak. [OpenRouter API keys](https://openrouter.ai/settings/keys) orqali kalit yarating; model `openrouter/free`. Kalitni kiritishda belgilar ekranga chiqmaydi. Saqlangan kalitni qoldirish uchun Enter bosing. `.env` ichidagi boshqa sozlamalar saqlanadi. Kalitlar `uzmax_server/.env` da qoladi; bu fayl GitHub’ga yuborilmaydi.
-
-## Tekshirish va ishga tushirish
-
-Yangi shifoxona xaritasi, shifokorlar, navbat savollari va rasmiy dori qidiruvi uchun [shifoxona yo‘riqchisi](HOSPITAL_GUIDE_UZ.md) ga qarang. Telefonlar va xona yo‘llari dastlab namunaviy: ularni lokal Sozlash bo‘limida haqiqiy ma’lumotga moslang.
-
-```bash
-# Kalit borligi va paketlarni tekshirish; API chaqirmaydi:
-bash START_RPI5_CLOUD.sh --check
-# Haqiqiy API sinovi; xizmatlarning odatiy tarifi bo‘yicha ishlaydi:
-bash START_RPI5_CLOUD.sh --test-api
-# Ilovani ishga tushirish:
 bash START_RPI5_CLOUD.sh
 ```
 
-`--test-api` tanlangan TTS xizmatida o‘zbekcha sinov ovozini yaratadi, uni 16 kHz formatida tanlangan STT’dan o‘tkazadi va tanlangan LLM’dan javob oladi. Natijada `tts`, `stt`, `llm` va umumiy `ok` chiqadi. DeepSeek tanlanganda eski `deepseek` maydoni ham saqlanadi. Ovoz fayli `.runtime/cloud/speech-test.wav` ga yoziladi. Bu mikrofon, karnay yoki robot mexanikasi sinovi emas. Xato bo‘lsa kalit qiymati chiqarilmasdan xizmat xatosi ko‘rsatiladi.
+Raspberry Pi OS 64-bit kerak. Ilova uchun yangi guruh ruxsatlari qo‘shilgan bo‘lsa qayta login qiling. Oldin lokal servis ishlagan bo‘lsa 1324 portini bo‘shatish uchun `bash deploy/offline/service.sh stop` buyrug‘ini bajaring.
 
-Pi’ning o‘zidagi Chromium’da **http://127.0.0.1:1324/** ni oching. Mikrofonga va kameraga ruxsat bering, chatda tilni tanlang va suhbatni boshlang. `Ctrl+C` bilan serverni to‘xtating. Boshqa port kerak bo‘lsa `bash START_RPI5_CLOUD.sh --port 1325` ishlating.
+## Kalitlar
 
-DeepSeek so‘rovlarida thinking o‘chirilgan, javob hajmi cheklangan va tarmoq timeout’i bor. Bu javobni kutishni qisqartirishga yordam beradi; tezlik internet va xizmatga bog‘liq. Yandex TTS xatosi matnli chatda ko‘rsatiladi.
+Pi brauzerida [RoboMed](http://127.0.0.1:1324/) sahifasini yangilang va **Settings** bo‘limini oching.
 
-`401` — API kaliti yaroqsiz yoki bekor qilingan. `403` — account rollari/scope’larini tekshiring. Balans/kvota xatosida tegishli xizmat hisobini tekshiring. Kalitni almashtirish uchun `configure.py` ni takrorlang, keyin serverni qayta ishga tushiring.
+1. [Yandex SpeechKit](https://console.yandex.cloud/) kalitini kiriting. Hisobda STT va TTS ruxsatlari bo‘lishi kerak.
+2. Suhbat uchun [OpenRouter](https://openrouter.ai/settings/keys) yoki [Google Gemini](https://aistudio.google.com/apikey) ni tanlang va tegishli kalitni kiriting. Gemini uchun boshlang‘ich model `gemini-3.1-flash-lite`.
+3. **Saqlash** tugmasini bosing. Bo‘sh kalit maydoni avvalgi kalitni saqlaydi. Eski profildan o‘tganda ham tanlovni saqlang.
+4. Chatda **Shovqinda Gemini** yoqilsa, shovqinli audio avval saqlangan Gemini kaliti orqali Google’ga yoki bu kalit bo‘lmasa OpenRouter orqali Gemini’ga uzatiladi. Bu funksiyani chatdagi belgi orqali o‘chirish mumkin.
+
+## Tekshiruv
+
+```bash
+bash START_RPI5_CLOUD.sh --check
+# Haqiqiy chaqiruvlar xizmat tarifiga ko‘ra pulli bo‘lishi mumkin.
+bash START_RPI5_CLOUD.sh --test-api
+```
 
 ## Lokal rejimga qaytish
 

@@ -550,6 +550,63 @@ class PatientCheckInTests(unittest.TestCase):
         self.assertEqual(server.voice_focus.resolve("salom men 2 marta keldim", ("foreground", "Men ikki marta keldim")),
                          ("foreground", "Men ikki marta keldim"))
 
+    def test_settings_are_write_only_for_keys_and_preserve_other_config(self):
+        path = Path(self.temp.name) / '.env'
+        path.write_text('OPENROUTER_API_KEY=test-private\nUZVOICE_API_KEY=old-value\nSTT_PROVIDER=yandex_stream\n')
+        with patch.object(server,'ENV_PATH',path), patch.dict(os.environ,{},clear=True), \
+                patch.object(server,'GEMINI_API_KEY',None), patch.object(server,'API_KEY',None), \
+                patch.object(server,'FOLDER_ID',None), patch.object(server,'face_store',None):
+            for key in ('OPENAI_API_KEY','UZVOICE_API_KEY','DEEPSEEK_API_KEY'):
+                self.assertEqual(self.client.post('/api/settings',json={key:'forbidden'}).status_code,400)
+            self.assertEqual(self.client.post('/api/settings',json={'LLM_PROVIDER':'gemini'}).status_code,400)
+            data={'LLM_PROVIDER':'gemini', 'GEMINI_API_KEY':'new-private', 'OPENROUTER_API_KEY':'',
+                  'STT_PROVIDER':'yandex_stream','TTS_PROVIDER':'yandex'}
+            for response in (self.client.post('/api/settings',json={'settings':data}),self.client.get('/api/settings')):
+                self.assertEqual(response.status_code,200)
+                self.assertNotIn('private',response.text)
+                self.assertNotIn('UZVOICE',response.text)
+                self.assertEqual(response.json()['settings']['LLM_PROVIDER'],'gemini')
+                self.assertTrue(response.json()['configured']['OPENROUTER_API_KEY'])
+            self.assertIn('OPENROUTER_API_KEY=test-private',path.read_text())
+            self.assertIn('UZVOICE_API_KEY=old-value',path.read_text())
+
+    def test_eye_doctor_booking_carries_the_offered_room_into_the_queue(self):
+        with self.client.websocket_connect('/ws/chat') as ws:
+            ws.send_json({'type':'set_settings','live_mode':True})
+            ws.send_json({'type':'face_identity','person':self.person})
+            self.read_response(ws)
+            def ask(text):
+                ws.send_json({'type':'text_message','text':text})
+                reply,events=self.read_response(ws)
+                return reply,next(e['guidance'] for e in events if e['type']=='hospital_guidance')
+            ask('biroz boshim ogʻriyapti')
+            reply,offer=ask('aa koʻzim ogʻrishiga qaysidir doktor bormi')
+            self.assertIn('302-xona',reply)
+            for text in ('albatta qabul yozib qoʻy', 'qani koʻz shifokoriga qarab yoz'):
+                reply,answer=ask(text)
+                self.assertIn('302-xona',reply)
+                self.assertEqual(answer['queue']['doctor_id'],offer['doctor']['id'])
+                self.assertEqual(answer['route']['target']['doctor_id'],offer['doctor']['id'])
+                self.assertEqual([q['doctor_id'] for q in server.load_doctor_queue()],[13])
+            reply,check=ask('hop mana kuch shifokori uchun qabulga yoz')
+            self.assertEqual(check['intent'],'clarify')
+            self.assertNotIn('queue',check)
+            self.assertIn('302-xona',ask('aha albatta')[0])
+            self.assertEqual(len(server.load_doctor_queue()),1)
+            self.assertIn('100-xona',ask('qabul shifokoriga yozing')[0])
+
+    def test_spoken_greeting_then_nasal_clarification(self):
+        with patch.object(SilentTTS, 'feed') as feed, self.client.websocket_connect('/ws/chat') as ws:
+            ws.send_json({'type':'set_settings','live_mode':True})
+            for text, expected in [('salom kecha 1 kun xonaga edi sababini topib ber','alomat'),
+                                   ('aha kecha burnim qoraygan edi sababini topib ber','qonadimi'),
+                                   ('qonayapti','oldinga engashing')]:
+                ws.send_json({'type':'text_message','text':text})
+                reply,events = self.read_response(ws)
+                self.assertIn(expected, reply)
+                self.assertNotIn('queue_updated', [e['type'] for e in events])
+            self.assertNotIn('jarohatga', ' '.join(call.args[0] for call in feed.call_args_list))
+
     def test_nosebleed_turns_share_context_before_voice_output(self):
         with patch.object(SilentTTS,'feed') as feed, self.client.websocket_connect('/ws/chat') as ws:
             ws.send_json({'type':'set_settings','live_mode':True})

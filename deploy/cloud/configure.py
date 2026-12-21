@@ -15,8 +15,8 @@ def main():
     required=[]
     if saved.get('STT_PROVIDER')!='uzvoice' or saved.get('TTS_PROVIDER')!='uzvoice':
         required.append('YANDEX_API_KEY')
-    selected=saved.get('LLM_PROVIDER') or 'deepseek'
-    required.append({'openrouter':'OPENROUTER_API_KEY','openai':'OPENAI_API_KEY'}.get(selected,'DEEPSEEK_API_KEY'))
+    selected=saved.get('LLM_PROVIDER') or ('deepseek' if saved.get('DEEPSEEK_API_KEY') and not saved.get('OPENROUTER_API_KEY') else 'openrouter')
+    required.append({'openrouter':'OPENROUTER_API_KEY','gemini':'GEMINI_API_KEY','openai':'OPENAI_API_KEY'}.get(selected,'DEEPSEEK_API_KEY'))
     if 'uzvoice' in (saved.get('STT_PROVIDER'),saved.get('TTS_PROVIDER')):
         required.append('UZVOICE_API_KEY')
     for key in required:

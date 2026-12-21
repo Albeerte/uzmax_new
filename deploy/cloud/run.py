@@ -23,7 +23,8 @@ def build_environment(root=ROOT, port=1324):
                STT_PROVIDER=requested_stt if requested_stt in {'uzvoice','yandex_stream','yandex_sync'} else 'yandex_stream',
                TTS_PROVIDER='uzvoice' if requested_tts=='uzvoice' else 'yandex',
                ROBOT_BRAIN_URL="", UZMAX_HOST="127.0.0.1", UZMAX_PORT=str(port))
-    defaults = {'LLM_PROVIDER':'deepseek','OPENROUTER_MODEL':'openrouter/free',
+    defaults = {'LLM_PROVIDER':'deepseek' if env.get('DEEPSEEK_API_KEY') and not env.get('OPENROUTER_API_KEY') else 'openrouter',
+                'OPENROUTER_MODEL':'openrouter/free',
                 'OPENROUTER_BASE_URL':'https://openrouter.ai/api/v1',
                 "DEEPSEEK_MODEL": "deepseek-flash", "DEEPSEEK_BASE_URL": "https://api.deepseek.com",
                 "DEEPSEEK_TIMEOUT": "30", "DEEPSEEK_MAX_TOKENS": "512", "YANDEX_TTS_VOICE": "yulduz",
@@ -44,7 +45,7 @@ def missing_keys(env):
     if env.get('STT_PROVIDER')!='uzvoice' or env.get('TTS_PROVIDER')!='uzvoice':
         required.append('YANDEX_API_KEY')
     selected=env.get('LLM_PROVIDER','deepseek')
-    required.append({'openrouter':'OPENROUTER_API_KEY','openai':'OPENAI_API_KEY'}.get(selected,'DEEPSEEK_API_KEY'))
+    required.append({'openrouter':'OPENROUTER_API_KEY','gemini':'GEMINI_API_KEY','openai':'OPENAI_API_KEY'}.get(selected,'DEEPSEEK_API_KEY'))
     if 'uzvoice' in (env.get('STT_PROVIDER'),env.get('TTS_PROVIDER')):
         required.append('UZVOICE_API_KEY')
     return [key for key in required
@@ -162,7 +163,9 @@ def main():
     if missing:
         print("Missing settings: " + ", ".join(missing), file=sys.stderr)
         print("Run .venv/bin/python deploy/cloud/configure.py to enter API keys privately.", file=sys.stderr)
-        raise SystemExit(1)
+        if args.check or args.test_api:
+            raise SystemExit(1)
+        print("Open Settings on this device to save your keys.", file=sys.stderr)
     os.environ.update(env)
     check_dependencies()
     if args.test_api:

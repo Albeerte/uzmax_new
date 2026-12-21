@@ -76,7 +76,7 @@ def resolve(primary, result, sensitive=False):
     return "foreground", text
 
 
-async def transcribe(pcm, lang, key):
+async def transcribe(pcm, lang, key, *, direct=False):
     """Return None on provider failure. No patient profile or conversation is sent."""
     import httpx
 
@@ -104,10 +104,15 @@ async def transcribe(pcm, lang, key):
                 "format": "wav", "data": base64.b64encode(audio.getvalue()).decode("ascii")}},
         ]}],
     }
+    endpoint = "https://openrouter.ai/api/v1/chat/completions"
+    if direct:
+        endpoint = "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"
+        payload["model"] = "gemini-3.1-flash-lite"
+        payload.pop("reasoning")
     try:
         async with httpx.AsyncClient(timeout=4, trust_env=False) as client:
             response = await asyncio.wait_for(client.post(
-                "https://openrouter.ai/api/v1/chat/completions", json=payload,
+                endpoint, json=payload,
                 headers={"Authorization": "Bearer " + key}), timeout=5)
             response.raise_for_status()
             choice = response.json()["choices"][0]

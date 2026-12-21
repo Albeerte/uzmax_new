@@ -16,6 +16,32 @@ sys.path.insert(0, str(ROOT / "uzmax_server"))
 
 
 class CloudLaunchTests(unittest.TestCase):
+    def test_noise_focus_uses_the_selected_endpoint_only(self):
+        from agent import voice_focus
+        for direct, host in [(True,'generativelanguage.googleapis.com'),(False,'openrouter.ai')]:
+            with patch('httpx.AsyncClient') as client:
+                response = MagicMock()
+                response.json.return_value = {'choices':[{'message':{'content':'{"status":"foreground","text":"salom"}'}}]}
+                post = AsyncMock(return_value=response)
+                client.return_value.__aenter__.return_value.post = post
+                result = asyncio.run(voice_focus.transcribe(b'\0\0'*160, 'uz-UZ', 'test-token', direct=direct))
+                self.assertEqual(result, ('foreground','salom'))
+                self.assertTrue(post.call_args.args[0].startswith('https://'+host+'/'))
+                self.assertEqual(post.await_count, 1)
+                self.assertEqual('reasoning' in post.call_args.kwargs['json'], not direct)
+
+    def test_gemini_chat_uses_only_the_direct_google_key(self):
+        from agent import llm
+        env = dict(LLM_PROVIDER='gemini', GEMINI_API_KEY='test-gemini', OPENROUTER_API_KEY='unused')
+        self.assertEqual(self.launcher().missing_keys(dict(env, YANDEX_API_KEY='test-yandex')), [])
+        with patch.dict(os.environ, env, clear=True), patch.object(llm, 'AsyncOpenAI') as client:
+            chat = llm.OpenAIClient()
+            self.assertEqual(chat.provider, 'gemini')
+            self.assertTrue(chat.strict_cloud)
+            self.assertEqual(client.call_args.kwargs['api_key'], 'test-gemini')
+            self.assertEqual(client.call_args.kwargs['base_url'], 'https://generativelanguage.googleapis.com/v1beta/openai/')
+            self.assertNotIn('test-gemini',llm.safe_error(Exception('test-gemini')))
+
     def test_example_profile_selects_yandex_speech_and_only_requires_selected_keys(self):
         module=self.launcher()
         with tempfile.TemporaryDirectory() as folder:

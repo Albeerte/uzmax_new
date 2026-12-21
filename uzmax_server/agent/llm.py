@@ -35,7 +35,7 @@ def configured_secret(value: str | None) -> str | None:
 
 def safe_error(exc: Exception) -> str:
     text = str(exc)
-    for name in ('DEEPSEEK_API_KEY','OPENROUTER_API_KEY','OPENAI_API_KEY'):
+    for name in ('DEEPSEEK_API_KEY','OPENROUTER_API_KEY','OPENAI_API_KEY','GEMINI_API_KEY','YANDEX_API_KEY'):
         value=os.getenv(name,'')
         if value and len(value)>8:
             text=text.replace(value,'***')
@@ -53,7 +53,7 @@ def cloud_service_issue(exc: Exception, provider='deepseek'):
     """Translate provider failures without returning its body, key or account data."""
     causes = set()
     current = exc
-    label={'deepseek':'DeepSeek','openrouter':'OpenRouter','openai':'OpenAI'}.get(provider,'AI')
+    label={'deepseek':'DeepSeek','openrouter':'OpenRouter','openai':'OpenAI','gemini':'Gemini'}.get(provider,'AI')
     messages = {
         401: f'{label} API kaliti rad etildi. Settings’da ishlaydigan kalitni saqlang.',
         402: f'{label} hisob balansi yoki kalit limiti yetarli emas. Hisobni tekshiring.',
@@ -83,7 +83,7 @@ class OpenAIClient:
     def __init__(self, api_key: str = None, model: str = None):
         selected = os.getenv('LLM_PROVIDER', '').strip().lower()
         self.strict_cloud = (os.getenv("UZMAX_CLOUD_PROVIDER") == "yandex-deepseek" or
-                             selected in {'deepseek','openrouter','openai'})
+                             selected in {'deepseek','openrouter','openai','gemini'})
         self.brain = None
         if os.getenv("ROBOT_BRAIN_URL"):
             from .brain import BrainClient
@@ -112,6 +112,16 @@ class OpenAIClient:
         self.yandex_model = os.getenv("YANDEX_GPT_MODEL", "yandexgpt")
         self.yandex_base_url = os.getenv("YANDEX_GPT_BASE_URL", "https://llm.api.cloud.yandex.net")
         self.yandex_available = not self.strict_cloud and bool(self.yandex_api_key and self.yandex_folder_id)
+        if selected == 'gemini':
+            self.provider = 'gemini'
+            self.model = model or os.getenv('GEMINI_MODEL') or 'gemini-3.1-flash-lite'
+            self.gemini_client = None
+            key = configured_secret(os.getenv('GEMINI_API_KEY'))
+            if key:
+                self.client = AsyncOpenAI(api_key=key,
+                    base_url='https://generativelanguage.googleapis.com/v1beta/openai/',
+                    timeout=30, max_retries=1)
+            return
         if selected == 'openrouter':
             self.provider = 'openrouter'
             self.model = model or os.getenv('OPENROUTER_MODEL') or 'openrouter/free'
@@ -376,7 +386,7 @@ class OpenAIClient:
                 messages = [{**message, "content": encode_alloma(message["content"])} for message in messages]
         if self.client is None and self.gemini_client is None and not self.yandex_available:
             if self.strict_cloud:
-                label={'openrouter':'OpenRouter','deepseek':'DeepSeek','openai':'OpenAI'}.get(self.provider,'LLM')
+                label={'openrouter':'OpenRouter','deepseek':'DeepSeek','openai':'OpenAI','gemini':'Gemini'}.get(self.provider,'LLM')
                 raise LLMConfigurationError(label+' API kaliti sozlanmagan.')
             yield "LLM API kaliti sozlanmagan. Iltimos, .env fayliga DEEPSEEK_API_KEY, OPENAI_API_KEY, GEMINI_API_KEY yoki YANDEX_API_KEY kiriting."
             return

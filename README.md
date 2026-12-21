@@ -34,7 +34,7 @@ bash START_RPI5_CLOUD.sh --test-api
 bash START_RPI5_CLOUD.sh
 ```
 
-Settings’da STT, TTS va LLM alohida tanlanadi. Tayyor namuna: **UzVoice STT + Fotima hamshira TTS + OpenRouter `openrouter/free`**. Yandex, DeepSeek va OpenAI ham tanlanadi. Pi’da katta suhbat modellari yuklanmaydi; kamera, bemor ro‘yxati, navbat va ESP32 USB boshqaruvi saqlanadi. Ilova: **http://127.0.0.1:1324/**.
+Settings’da Yandex STT va TTS, OpenRouter hamda Gemini kalitlari sozlanadi. Mavjud o‘rnatmani yangilash uchun serverni to‘xtating va Pi terminalida `cd ~/robomed && git pull --ff-only origin main && bash START_RPI5_CLOUD.sh` buyrug‘ini bajaring. [RoboMed](http://127.0.0.1:1324/) oynasini yangilang.
 
 ## Raspberry Pi 5 — to‘liq lokal versiya
 
@@ -145,7 +145,7 @@ Chromium with camera and microphone access allowed. Server output goes to
 
 ## Configuration
 
-All keys can be set in `uzmax_server/.env` or from the Settings page in the UI.
+Settings supports Yandex, OpenRouter and Gemini. Legacy providers require manual configuration in `uzmax_server/.env`.
 
 | Key | Default | Purpose |
 |---|---|---|

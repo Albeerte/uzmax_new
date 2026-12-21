@@ -542,6 +542,10 @@
     .secret-toggle:hover{background:var(--muted-lt);color:var(--brand);}
     .secret-toggle svg{width:17px;height:17px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;}
     .settings-actions{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:14px;}
+    .provider-settings .card-body p,.provider-settings code{font-size:.82rem;line-height:1.5;color:var(--text2);margin:0 0 9px;overflow-wrap:anywhere;}
+    .provider-settings code{display:block;background:var(--muted-lt);padding:6px;border-radius:6px;}
+    .api-links a{display:inline-block;font-size:.84rem;color:var(--brand);margin:0 14px 10px 0;}
+    #local-version{font-size:.76rem;color:var(--muted);}
     .settings-status{font-size:.78rem;color:var(--muted);}
     .model-list{display:flex;flex-direction:column;gap:8px;font-size:.83rem;}
     .model-row{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:9px 12px;background:var(--muted-lt);border-radius:8px;border:1px solid var(--border);}
@@ -1413,88 +1417,7 @@
   </section>
 </div>
 
-<div class="page" id="page-settings">
-  <div style="max-width:720px;margin:0 auto;display:flex;flex-direction:column;gap:16px;">
-
-    <div class="card">
-      <div class="card-head"><span class="card-title">🔑 API Keys</span></div>
-      <div class="card-body">
-        <div class="env-grid">
-          <div class="env-field">
-            <label>YANDEX_API_KEY</label>
-            <input type="password" class="inp" placeholder="AQVN…">
-          </div>
-          <div class="env-field">
-            <label>YANDEX_CATALOG_ID</label>
-            <input type="text" class="inp" placeholder="b1g…">
-          </div>
-          <div class="env-field">
-            <label>DEEPSEEK_API_KEY</label>
-            <input type="password" class="inp" placeholder="sk-...">
-          </div>
-          <div class="env-field">
-            <label>DEEPSEEK_MODEL</label>
-            <input type="text" class="inp" placeholder="deepseek-flash">
-          </div>
-          <div class="env-field">
-            <label>OPENAI_API_KEY</label>
-            <input type="password" class="inp" placeholder="sk-…">
-          </div>
-          <div class="env-field">
-            <label>OPENAI_MODEL</label>
-            <input type="text" class="inp" placeholder="gpt-4o-mini">
-          </div>
-          <div class="env-field">
-            <label>GEMINI_API_KEY (optional)</label>
-            <input type="password" class="inp" placeholder="AIza…">
-          </div>
-          <div class="env-field">
-            <label>FACE_MATCH_THRESHOLD</label>
-            <input type="text" class="inp" value="0.62">
-          </div>
-        </div>
-        <p style="margin-top:12px;font-size:.76rem;color:var(--muted);background:var(--orange-lt);padding:10px 12px;border-radius:8px;border:1px solid #fed7aa;">
-          ⚠️ Haqiqiy saqlash uchun <code>uzmax_server/.env</code> faylni tahrirlang va serverni qayta ishga tushiring.
-        </p>
-      </div>
-    </div>
-
-    <div class="card">
-      <div class="card-head"><span class="card-title">🤖 OpenAI Models</span></div>
-      <div class="card-body">
-        <div style="display:flex;flex-direction:column;gap:8px;font-size:.83rem;">
-          <div style="display:flex;justify-content:space-between;align-items:center;padding:9px 12px;background:var(--muted-lt);border-radius:8px;border:1px solid var(--border);">
-            <code>gpt-4o-mini</code>
-            <span class="badge b-green">Recommended</span>
-          </div>
-          <div style="display:flex;justify-content:space-between;align-items:center;padding:9px 12px;background:var(--muted-lt);border-radius:8px;border:1px solid var(--border);">
-            <code>gpt-4.1-mini</code>
-            <span class="badge b-blue">Higher quality</span>
-          </div>
-          <div style="display:flex;justify-content:space-between;align-items:center;padding:9px 12px;background:var(--muted-lt);border-radius:8px;border:1px solid var(--border);">
-            <code>gpt-4.1-nano</code>
-            <span class="badge b-blue">Fast</span>
-          </div>
-          <div style="display:flex;justify-content:space-between;align-items:center;padding:9px 12px;background:var(--muted-lt);border-radius:8px;border:1px solid var(--border);">
-            <code>OPENAI_MODEL</code>
-            <span class="badge b-blue">Editable</span>
-          </div>
-        </div>
-      </div>
-    </div>
-
-    <div class="card">
-      <div class="card-head"><span class="card-title">🌡 Thermal Camera Setup (RPi)</span></div>
-      <div class="card-body">
-        <pre style="font-size:.78rem;background:var(--muted-lt);padding:12px;border-radius:8px;border:1px solid var(--border);overflow-x:auto;color:var(--text2);">sudo raspi-config → Interface Options → I2C → Enable
-pip3 install adafruit-circuitpython-mlx90640 --break-system-packages
-# Restart server — heatmap avtomatik paydo bo'ladi</pre>
-      </div>
-    </div>
-
-  </div>
-</div>
-
+<div class="page" id="page-settings"></div>
 
 <!-- ══════════════════════════════════════════
      JAVASCRIPT
@@ -2070,50 +1993,10 @@ async function updateQueueStatus(queueId, statusValue){
   }
 }
 
-// Settings tab is generated here so the form stays clean even when older
-// placeholder markup is still present in the HTML.
 const SETTINGS_KEYS = [
-  'YANDEX_API_KEY',
-  'YANDEX_CATALOG_ID',
-  'DEEPSEEK_API_KEY',
-  'LLM_PROVIDER',
-  'OPENROUTER_API_KEY',
-  'OPENROUTER_MODEL',
-  'OPENROUTER_BASE_URL',
-  'OPENROUTER_MAX_TOKENS',
-  'OPENROUTER_HISTORY_TURNS',
-  'OPENROUTER_REASONING',
-  'DEEPSEEK_MODEL',
-  'DEEPSEEK_BASE_URL',
-  'OPENAI_API_KEY',
-  'OPENAI_MODEL',
-  'GEMINI_API_KEY',
-  'FACE_EMBED_MODEL',
-  'FACE_EMBED_DET_SIZE',
-  'FACE_MATCH_THRESHOLD',
-  'FACE_MATCH_MIN_CONFIDENCE',
-  'FACE_MATCH_MARGIN',
-  'FACE_MIN_SAMPLES',
-  'FACE_MIN_WIDTH_PX',
-  'FACE_MIN_BLUR_VAR',
-  'YANDEX_TTS_VOICE',
-  'YANDEX_TTS_VOICE_UZ',
-  'YANDEX_TTS_VOICE_EN',
-  'YANDEX_TTS_VOICE_RU',
-  'YANDEX_TTS_ROLE_UZ',
-  'YANDEX_TTS_SPEED',
-  'YANDEX_TTS_SAMPLE_RATE',
-  'STT_PROVIDER',
-  'TTS_PROVIDER',
-  'UZVOICE_API_BASE_URL',
-  'UZVOICE_REALTIME_URL',
-  'UZVOICE_WEBSOCKET_URL',
-  'UZVOICE_API_KEY',
-  'UZVOICE_API_KEY_ID',
-  'UZVOICE_STT_TIMEOUT',
-  'UZVOICE_TTS_TIMEOUT',
-  'ARDUINO_CLI_PATH',
-  'ESP32_FQBN',
+  'LLM_PROVIDER','OPENROUTER_API_KEY','OPENROUTER_MODEL','OPENROUTER_MAX_TOKENS',
+  'OPENROUTER_HISTORY_TURNS','OPENROUTER_REASONING','GEMINI_API_KEY','GEMINI_MODEL',
+  'YANDEX_API_KEY','YANDEX_CATALOG_ID','YANDEX_TTS_VOICE_UZ','YANDEX_TTS_SPEED','STT_PROVIDER'
 ];
 
 function providerSelectHtml(key, label, options){
@@ -2144,162 +2027,96 @@ function toggleSecret(key){
   el.type = el.type === 'password' ? 'text' : 'password';
 }
 
-function modelRow(label, key, value, badge='Use'){
-  return `
-    <div class="model-row">
-      <code>${value}</code>
-      <button class="btn btn-ghost btn-sm" onclick="pickModel('${key}','${value}')">${badge}</button>
-    </div>`;
-}
-
 function buildSettingsUI(){
   const page = document.getElementById('page-settings');
   if (!page) return;
   page.innerHTML = `
-    <div style="max-width:980px;margin:0 auto;display:flex;flex-direction:column;gap:16px;">
+    <div class="provider-settings">
       <div class="card">
         <div class="card-head">
-          <span class="card-title">API keys and models</span>
-          <button class="btn btn-ghost btn-sm" onclick="loadSettings()">Reload</button>
+          <span class="card-title">Suhbat va ovoz</span>
+          <button class="btn btn-ghost btn-sm" onclick="loadSettings()">Qayta yuklash</button>
         </div>
         <div class="card-body">
           <div class="env-grid">
-            ${providerSelectHtml('STT_PROVIDER','Ovozni matnga — STT',[
-              ['uzvoice','UzVoiceLab — jonli o‘zbekcha'],['yandex_stream','Yandex — jonli'],['yandex_sync','Yandex — yakuniy matn']])}
-            ${providerSelectHtml('TTS_PROVIDER','Javob ovozi — TTS',[
-              ['uzvoice','Fotima hamshira — UzVoiceLab'],['yandex','Yandex SpeechKit']])}
-            ${providerSelectHtml('LLM_PROVIDER','Suhbat modeli — LLM',[
-              ['openrouter','OpenRouter'],['deepseek','DeepSeek'],['openai','OpenAI']])}
-            ${fieldHtml('OPENROUTER_API_KEY','OpenRouter API key','sk-or-...', 'password')}
-            ${fieldHtml('OPENROUTER_MODEL','OpenRouter model','openrouter/free')}
-            ${fieldHtml('OPENROUTER_MAX_TOKENS','Javob uzunligi — token limiti','256','number')}
-            ${fieldHtml('OPENROUTER_HISTORY_TURNS','Yuboriladigan oxirgi suhbat davrlari','4','number')}
-            ${providerSelectHtml('OPENROUTER_REASONING','OpenRouter reasoning',[
-              ['false','O‘chirilgan — tejamkor'],['true','Yoqilgan']])}
-            ${fieldHtml('UZVOICE_API_KEY','UzVoice realtime API key','uzvc_...', 'password')}
-            ${fieldHtml('YANDEX_API_KEY','Yandex SpeechKit API key','AQVN...', 'password')}
-            ${fieldHtml('YANDEX_CATALOG_ID','Yandex catalog/folder ID','b1g...')}
-            ${fieldHtml('DEEPSEEK_API_KEY','DeepSeek API key','sk-...', 'password')}
-            ${fieldHtml('OPENROUTER_BASE_URL','OpenRouter API URL','https://openrouter.ai/api/v1')}
-            ${fieldHtml('DEEPSEEK_MODEL','DeepSeek chatbot model','deepseek-flash')}
-            ${fieldHtml('DEEPSEEK_BASE_URL','DeepSeek base URL','https://api.deepseek.com')}
-            ${fieldHtml('OPENAI_API_KEY','OpenAI API key','sk-...', 'password')}
-            ${fieldHtml('OPENAI_MODEL','OpenAI chatbot model','gpt-4o-mini')}
-            ${fieldHtml('GEMINI_API_KEY','Gemini API key (optional legacy)','AIza...', 'password')}
-            ${fieldHtml('FACE_EMBED_MODEL','Face ID embedder model','buffalo_s')}
-            ${fieldHtml('FACE_EMBED_DET_SIZE','Face detector input size','640,640')}
-            ${fieldHtml('FACE_MATCH_THRESHOLD','Face match threshold','0.82')}
-            ${fieldHtml('FACE_MATCH_MIN_CONFIDENCE','Minimum face confidence','0.82')}
-            ${fieldHtml('FACE_MATCH_MARGIN','Face ambiguity margin','0.04')}
-            ${fieldHtml('FACE_MIN_SAMPLES','Face samples to register','3')}
-            ${fieldHtml('FACE_MIN_WIDTH_PX','Minimum detected face width','90')}
-            ${fieldHtml('FACE_MIN_BLUR_VAR','Minimum face sharpness (0 = off)','0')}
-            ${fieldHtml('YANDEX_TTS_VOICE','Yandex default TTS voice','yulduz')}
-            ${fieldHtml('YANDEX_TTS_VOICE_UZ','Yandex Uzbek TTS voice','yulduz')}
-            ${fieldHtml('YANDEX_TTS_VOICE_EN','Yandex English TTS voice','john')}
-            ${fieldHtml('YANDEX_TTS_VOICE_RU','Yandex Russian TTS voice','yulduz_ru')}
-            ${fieldHtml('YANDEX_TTS_ROLE_UZ','Yandex Uzbek voice role','neutral')}
-            ${fieldHtml('YANDEX_TTS_SPEED','Yandex TTS speed','1.1')}
-            ${fieldHtml('YANDEX_TTS_SAMPLE_RATE','Yandex TTS sample rate','48000')}
-            ${fieldHtml('UZVOICE_API_BASE_URL','UzVoice API base URL','https://xabarnavis.uz/uzvoicelab/api/v1')}
-            ${fieldHtml('UZVOICE_REALTIME_URL','UzVoice realtime HTTP URL','https://xabarnavis.uz/uzvoicelab/api/v1/realtime')}
-            ${fieldHtml('UZVOICE_WEBSOCKET_URL','UzVoice realtime WebSocket URL','wss://xabarnavis.uz/uzvoicelab/api/v1/realtime')}
-            ${fieldHtml('UZVOICE_API_KEY_ID','UzVoice key ID (metadata)','')}
-            ${fieldHtml('UZVOICE_STT_TIMEOUT','UzVoice final timeout (seconds)','12')}
-            ${fieldHtml('UZVOICE_TTS_TIMEOUT','UzVoice TTS timeout (seconds)','30')}
-            ${fieldHtml('ARDUINO_CLI_PATH','Arduino CLI path','C:\\\\Program Files\\\\Arduino IDE\\\\resources\\\\app\\\\lib\\\\backend\\\\resources\\\\arduino-cli.exe')}
-            ${fieldHtml('ESP32_FQBN','ESP32 board FQBN','esp32:esp32:esp32')}
+            ${providerSelectHtml('LLM_PROVIDER','Suhbat modeli',[['openrouter','OpenRouter'],['gemini','Gemini']])}
+            ${providerSelectHtml('STT_PROVIDER','Yandex SpeechKit · ovozni tanish',[
+              ['yandex_stream','Jonli matn'],['yandex_sync','Faqat yakuniy matn']])}
+            ${fieldHtml('OPENROUTER_API_KEY','OpenRouter API kaliti','Kalitni kiriting','password')}
+            ${fieldHtml('OPENROUTER_MODEL','OpenRouter modeli','openrouter/free')}
+            ${fieldHtml('GEMINI_API_KEY','Gemini API kaliti','Kalitni kiriting','password')}
+            ${fieldHtml('GEMINI_MODEL','Gemini modeli','gemini-3.1-flash-lite')}
+            ${fieldHtml('YANDEX_API_KEY','Yandex API kaliti','Kalitni kiriting','password')}
+            ${fieldHtml('YANDEX_CATALOG_ID','Yandex folder ID','Ixtiyoriy')}
+            ${fieldHtml('YANDEX_TTS_VOICE_UZ','Yandex · o‘zbekcha ovoz','yulduz')}
+            ${fieldHtml('YANDEX_TTS_SPEED','Yandex · ovoz tezligi','1.0','number')}
+            ${fieldHtml('OPENROUTER_MAX_TOKENS','OpenRouter · token limiti','256','number')}
+            ${fieldHtml('OPENROUTER_HISTORY_TURNS','OpenRouter · suhbat tarixi','4','number')}
+            ${providerSelectHtml('OPENROUTER_REASONING','OpenRouter · chuqur tahlil',[['false','O‘chiq'],['true','Yoniq']])}
           </div>
           <div class="settings-actions">
-            <span class="settings-status" id="settings-status">Settings load from uzmax_server/.env</span>
-            <button class="btn btn-blue" onclick="saveSettings()">Save settings</button>
+            <span class="settings-status" role="status" id="settings-status"></span>
+            <button class="btn btn-blue" id="save-api" onclick="saveSettings()" disabled>Saqlash</button>
           </div>
         </div>
       </div>
-
       <div class="card">
-        <div class="card-head"><span class="card-title">Quick model presets</span></div>
-        <div class="card-body model-list">
-          ${modelRow('GPT 4o mini','OPENAI_MODEL','gpt-4o-mini','Set')}
-          ${modelRow('GPT 4.1 mini','OPENAI_MODEL','gpt-4.1-mini','Set')}
-          ${modelRow('GPT 4.1 nano','OPENAI_MODEL','gpt-4.1-nano','Set')}
-          ${modelRow('DeepSeek Flash','DEEPSEEK_MODEL','deepseek-flash','Set')}
-          ${modelRow('OpenRouter Free','OPENROUTER_MODEL','openrouter/free','Set')}
-          ${modelRow('Qwen3.7 Flash — tejamkor','OPENROUTER_MODEL','qwen/qwen3.7-flash','Set')}
-          ${modelRow('DeepSeek V4 Pro','DEEPSEEK_MODEL','deepseek-v4-pro','Set')}
-          ${modelRow('Uzbek v3 female','YANDEX_TTS_VOICE_UZ','yulduz','Uz voice')}
-          ${modelRow('Uzbek v3 female','YANDEX_TTS_VOICE_UZ','zamira','Uz voice')}
-          ${modelRow('Uzbek v1/v3 female','YANDEX_TTS_VOICE_UZ','nigora','Uz voice')}
-          ${modelRow('Uzbek role','YANDEX_TTS_ROLE_UZ','friendly','Role')}
-          ${modelRow('Uzbek role','YANDEX_TTS_ROLE_UZ','strict','Role')}
-          ${modelRow('Uzbek role','YANDEX_TTS_ROLE_UZ','whisper','Role')}
+        <div class="card-head"><span class="card-title">API kalitlari</span></div>
+        <div class="card-body api-links">
+          <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Gemini ↗</a>
+          <a href="https://openrouter.ai/settings/keys" target="_blank" rel="noopener">OpenRouter ↗</a>
+          <a href="https://console.yandex.cloud/" target="_blank" rel="noopener">Yandex ↗</a>
+          <p>Kalitni almashtirish uchun yangisini kiriting. Bo‘sh qoldirsangiz, saqlangan kalit o‘zgarmaydi.</p>
         </div>
       </div>
-
       <div class="card">
-        <div class="card-head"><span class="card-title">How to get API keys</span></div>
+        <div class="card-head"><span class="card-title">Shovqinda Gemini</span></div>
         <div class="card-body">
-          <div class="guide-grid">
-            <div class="guide-card">
-              <h3>Yandex SpeechKit</h3>
-              <ol>
-                <li>Open Yandex Cloud and create/select a cloud folder.</li>
-                <li>Enable SpeechKit access and create an API key.</li>
-                <li>Copy the API key into <code>YANDEX_API_KEY</code>.</li>
-                <li>Copy the folder ID into <code>YANDEX_CATALOG_ID</code>.</li>
-                <li>Use <code>YANDEX_TTS_VOICE</code> for Uzbek chatbot speech.</li>
-              </ol>
-              <div class="guide-actions">
-                <a class="btn btn-ghost btn-sm" href="https://yandex.cloud/en/docs/speechkit/concepts/auth" target="_blank" rel="noopener">SpeechKit auth</a>
-                <a class="btn btn-ghost btn-sm" href="https://console.yandex.cloud/" target="_blank" rel="noopener">Yandex console</a>
-              </div>
-            </div>
-
-            <div class="guide-card">
-              <h3>DeepSeek chatbot</h3>
-              <ol>
-                <li>Open the DeepSeek platform API keys page.</li>
-                <li>Create a new secret key.</li>
-                <li>Paste it into <code>DEEPSEEK_API_KEY</code>.</li>
-                <li>Put a model in <code>DEEPSEEK_MODEL</code>, for example <code>deepseek-flash</code>.</li>
-              </ol>
-              <div class="guide-actions">
-                <a class="btn btn-ghost btn-sm" href="https://platform.deepseek.com/api_keys" target="_blank" rel="noopener">Create key</a>
-                <a class="btn btn-ghost btn-sm" href="https://api-docs.deepseek.com/" target="_blank" rel="noopener">API docs</a>
-              </div>
-            </div>
-
-            <div class="guide-card">
-              <h3>Local Face ID embeddings</h3>
-              <ol>
-                <li>Face ID uses local InsightFace embeddings through ONNX Runtime.</li>
-                <li>Use <code>FACE_EMBED_MODEL</code> to choose the model pack.</li>
-                <li>The default model is <code>buffalo_s</code>.</li>
-                <li>After changing the model, reset Face ID and register faces again.</li>
-              </ol>
-              <div class="guide-actions">
-                <a class="btn btn-ghost btn-sm" href="https://github.com/deepinsight/insightface" target="_blank" rel="noopener">InsightFace</a>
-              </div>
-            </div>
-          </div>
+          <p>Chatdagi “Shovqinda Gemini” yoqilsa, shovqinli audio qayta tekshirish uchun Gemini’ga yuboriladi. Gemini kaliti bo‘lmasa, OpenRouter ishlatiladi.</p>
+          <p>Ovozli javobni Yandex SpeechKit o‘qiydi.</p>
         </div>
       </div>
-
       <div class="card">
-        <div class="card-head"><span class="card-title">Local hardware notes</span></div>
+        <div class="card-head"><span class="card-title">GitHub orqali yangilash</span><span id="local-version"></span></div>
         <div class="card-body">
-          <div class="gesture-help">
-            UzVoiceLab o‘zbekcha STT va Fotima hamshira ovozini beradi; Yandex boshqa tanlangan nutq yo‘llari uchun ishlaydi.
-            Suhbat javobini tanlangan OpenRouter, DeepSeek yoki OpenAI tayyorlaydi. Kalit yoki model saqlanganda ochiq chat keyingi javobda yangi sozlamani oladi.
-            OpenRouter uchun bepul model: <code>openrouter/free</code>. 401 qaytarsa kalitni, 402 qaytarsa hisob balansini tekshiring. Face ID lokal InsightFace orqali ishlaydi.
-          </div>
-          <pre style="font-size:.78rem;background:var(--muted-lt);padding:12px;border-radius:8px;border:1px solid var(--border);overflow-x:auto;color:var(--text2);margin-top:10px;">RPi thermal setup:
-sudo raspi-config
-# Interface Options -> I2C -> Enable
-pip3 install adafruit-circuitpython-mlx90640 --break-system-packages</pre>
+          <p>Raspberry Pi terminalida serverni to‘xtating va quyidagi buyruqni bajaring.</p>
+          <code id="git-cmd">cd ~/robomed &amp;&amp; git pull --ff-only origin main &amp;&amp; bash START_RPI5_CLOUD.sh</code>
+          <button class="btn btn-ghost btn-sm" onclick="copyUpdate(this)">Buyruqni nusxalash</button>
         </div>
       </div>
     </div>`;
+  document.getElementById('set-YANDEX_TTS_SPEED').step='0.1';
+}
+
+async function copyUpdate(button){
+  const cmd=document.getElementById('git-cmd');
+  try {
+    await navigator.clipboard.writeText(cmd.textContent);
+    button.textContent='Nusxalandi';
+  } catch {
+    const range=document.createRange();
+    range.selectNodeContents(cmd);
+    window.getSelection().removeAllRanges();
+    window.getSelection().addRange(range);
+    button.textContent='Ctrl+C bosing';
+  }
+}
+
+function showSettings(data){
+  const settings=data.settings || {};
+  document.getElementById('local-version').textContent=data.version ? 'v'+data.version : '';
+  SETTINGS_KEYS.forEach(key=>{
+    const el=document.getElementById('set-'+key);
+    if (key.endsWith('_API_KEY')) {
+      el.type='password';
+      el.value='';
+      el.placeholder=data.configured?.[key] ? 'Saqlangan' : 'Kalitni kiriting';
+    } else {
+      el.value=settings[key] || '';
+      if (el.tagName==='SELECT' && !el.value) el.selectedIndex=0;
+    }
+  });
+  document.getElementById('save-api').disabled=false;
 }
 
 function setSettingsStatus(text, type=''){
@@ -2327,22 +2144,21 @@ async function loadSettings(){
         <button class="btn btn-ghost" onclick="loadSettings()">Qayta tekshirish</button></div></div>`;
       return;
     }
-    const settings = data.settings || {};
-    SETTINGS_KEYS.forEach(key => {
-      const el = document.getElementById('set-' + key);
-      if (el) el.value = settings[key] || '';
-    });
-    setSettingsStatus('Loaded from ' + (data.path || 'uzmax_server/.env'), 'ok');
+    showSettings(data);
+    const current=data.settings;
+    const migrate=current.TTS_PROVIDER!=='yandex' || !['yandex_stream','yandex_sync'].includes(current.STT_PROVIDER)
+      || !['openrouter','gemini'].includes(current.LLM_PROVIDER);
+    setSettingsStatus(migrate ? 'Yangi xizmatlarga o‘tish uchun Saqlash tugmasini bosing.' : 'Sozlamalar yuklandi.', 'ok');
   } catch(e) {
     setSettingsStatus('Settings load failed: ' + e.message, 'err');
   }
 }
 
 async function saveSettings(){
-  const settings = {};
+  const settings = {TTS_PROVIDER:'yandex'};
   SETTINGS_KEYS.forEach(key => {
     const el = document.getElementById('set-' + key);
-    if (el) settings[key] = el.value.trim();
+    if (el && (!key.endsWith('_API_KEY') || el.value.trim())) settings[key] = el.value.trim();
   });
   try {
     setSettingsStatus('Saving...');
@@ -2353,20 +2169,12 @@ async function saveSettings(){
     });
     const data = await res.json();
     if (!data.ok) throw new Error(data.message || 'Save failed');
-    setSettingsStatus('Saved. AI kaliti va modeli keyingi javobda yangilanadi.', 'ok');
+    showSettings(data);
+    setSettingsStatus('Saqlandi. Keyingi xabardan kuchga kiradi.', 'ok');
   } catch(e) {
     setSettingsStatus('Save failed: ' + e.message, 'err');
   }
 }
-
-function pickModel(key, value){
-  const el = document.getElementById('set-' + key);
-  if (el) {
-    el.value = value;
-    el.focus();
-  }
-}
-
 
 // ═══════════════════════════════════════════════════════════════
 //  WEBSOCKET — Voice AI

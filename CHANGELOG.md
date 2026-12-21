@@ -1,5 +1,11 @@
 # RoboMed changes
 
+## v2026.12.21.11 — 2026-12-21
+
+- Keep the offered specialist and map when confirming a booking. Ask before booking ambiguous speech and keep nasal clarifications tied to the previous question.
+- Limit cloud Settings to Gemini, OpenRouter and Yandex. Keep saved secrets on the server, refresh speech credentials on the next turn and show the Git update command.
+- Added simulated patient and provider tests. Direct Gemini credentials, Pi hardware and microphone input remain unverified.
+
 ## v2026.12.21.10 — 2026-12-21
 
 - Distinguish Uzbek nasal complaints from burns. Track reported symptoms and ask one follow-up at a time, with separate active bleeding and emergency responses.

@@ -100,6 +100,31 @@ class MedicalRoutingTests(unittest.TestCase):
         self.say('Isitmam chiqdi')
         self.assertEqual(self.say('38,5 daraja')['medical']['temperature_report'], '38,5 daraja')
 
+    def test_spoken_correction_and_yes_are_not_queue_consent(self):
+        for line in ('ancha yaxshiman lekin 2 kun oldin burnim qonadi',
+                     'toʻxta burundan qo noqdi yʻni qonab ketdi termik uyga emas'):
+            self.assertEqual(self.say(line)['medical']['intent'], 'NOSEBLEED')
+        answer = self.say('aha albatta')
+        self.assertEqual(answer['medical']['intent'], 'ACTIVE_NOSEBLEED')
+        self.assertNotIn('action', answer)
+
+    def test_spoken_correction_is_bound_to_the_question(self):
+        for reply, expected in [('qonayapti', 'ACTIVE_NOSEBLEED'), ('qon kelyapti', 'ACTIVE_NOSEBLEED'),
+                                ('bitgan', 'NASAL_CONGESTION'), ('suyuqlik kelyapti', 'NASAL_DISCHARGE')]:
+            self.context.clear()
+            self.assertEqual(self.say('aha kecha burnim qoraygan edi sababini topib ber')['medical']['intent'],
+                             'NASAL_UNCLEAR')
+            answer = self.say(reply)
+            self.assertEqual(answer['medical']['intent'], expected)
+            self.assertNotIn('jarohatga', answer['reply'])
+        self.say('burnim qoraygan')
+        self.assertNotIn('medical', self.say('barmog‘im qonayapti'))
+        self.say('burnim qoraygan')
+        self.say('LOR qaysi xonada?')
+        self.assertIn('Qayerdan', self.say('qonayapti')['reply'])
+        self.say('burnim qoraygan')
+        self.assertEqual(self.say('rangi o‘zgardi')['medical']['intent'], 'NASAL_COLOR_CHANGE')
+
     def test_other_bleeding_does_not_inherit_nose(self):
         self.say('Burnim qonagan edi')
         self.assertNotIn('medical', self.say('Qo‘limdan qon ketmoqda'))

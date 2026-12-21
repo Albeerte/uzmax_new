@@ -455,6 +455,7 @@ SETTINGS_KEYS = [
     "OPENAI_API_KEY",
     "OPENAI_MODEL",
     "GEMINI_API_KEY",
+    "GEMINI_MODEL",
     "FACE_EMBED_MODEL",
     "FACE_EMBED_DET_SIZE",
     "FACE_MATCH_THRESHOLD",
@@ -484,7 +485,8 @@ SETTINGS_KEYS = [
 ]
 
 SETTINGS_DEFAULTS = {
-    "LLM_PROVIDER": "deepseek",
+    "LLM_PROVIDER": "openrouter",
+    "GEMINI_MODEL": "gemini-3.1-flash-lite",
     "OPENROUTER_MODEL": "openrouter/free",
     "OPENROUTER_BASE_URL": "https://openrouter.ai/api/v1",
     "OPENROUTER_MAX_TOKENS": "256",
@@ -519,7 +521,7 @@ SETTINGS_DEFAULTS = {
 
 
 def read_env_values() -> dict:
-    values = {key: os.getenv(key, SETTINGS_DEFAULTS.get(key, "")) for key in SETTINGS_KEYS}
+    values = {key: os.getenv(key, SETTINGS_DEFAULTS.get(key, "")) for key in DASHBOARD_KEYS}
     if ENV_PATH.exists():
         for raw in ENV_PATH.read_text(encoding="utf-8").splitlines():
             line = raw.strip().lstrip("\ufeff")
@@ -527,7 +529,7 @@ def read_env_values() -> dict:
                 continue
             key, value = line.split("=", 1)
             key = key.strip()
-            if key in SETTINGS_KEYS:
+            if key in DASHBOARD_KEYS:
                 values[key] = value.strip().strip('"').strip("'")
     return values
 
@@ -542,8 +544,8 @@ def write_env_values(new_values: dict) -> None:
         if not stripped or stripped.startswith("#") or "=" not in raw:
             output.append(raw)
             continue
-        key = raw.split("=", 1)[0].strip()
-        if key in SETTINGS_KEYS:
+        key = raw.split("=", 1)[0].strip().lstrip("\ufeff")
+        if key in new_values:
             output.append(f"{key}={str(new_values.get(key, '')).strip()}")
             seen.add(key)
         else:
@@ -551,10 +553,11 @@ def write_env_values(new_values: dict) -> None:
 
     if output and output[-1].strip():
         output.append("")
-    for key in SETTINGS_KEYS:
+    for key in new_values:
         if key not in seen:
             output.append(f"{key}={str(new_values.get(key, '')).strip()}")
 
+    ENV_PATH.touch(mode=0o600, exist_ok=True)
     ENV_PATH.write_text("\n".join(output).rstrip() + "\n", encoding="utf-8")
 
 
@@ -1427,71 +1430,62 @@ async def raw_command(payload: dict):
     return JSONResponse({"ok": ok, "sent": command, "response": resp})
 
 
+DASHBOARD_KEYS = {
+    "GEMINI_API_KEY", "GEMINI_MODEL", "OPENROUTER_API_KEY", "OPENROUTER_MODEL",
+    "OPENROUTER_MAX_TOKENS", "OPENROUTER_HISTORY_TURNS", "OPENROUTER_REASONING",
+    "YANDEX_API_KEY", "YANDEX_CATALOG_ID", "YANDEX_TTS_VOICE_UZ", "YANDEX_TTS_SPEED",
+    "LLM_PROVIDER", "STT_PROVIDER", "TTS_PROVIDER",
+}
+
+
+def dashboard_settings(values):
+    settings = {k: values.get(k, '') for k in DASHBOARD_KEYS if not k.endswith('_API_KEY')}
+    configured = {k: bool(configured_secret(values.get(k))) for k in DASHBOARD_KEYS if k.endswith('_API_KEY')}
+    version = PROJECT_ROOT / 'VERSION'
+    return JSONResponse(dict(ok=True, offline=OFFLINE_MODE, settings=settings, configured=configured,
+                             version=version.read_text().strip() if version.is_file() else ''),
+                        headers={'Cache-Control':'no-store'})
+
+
 @app.get("/api/settings")
 async def get_settings():
-    """Return editable local runtime settings from uzmax_server/.env."""
-    return JSONResponse({
-        "ok": True,
-        "offline": OFFLINE_MODE,
-        "path": str(ENV_PATH.resolve()),
-        "settings": read_env_values(),
-    })
+    return dashboard_settings(read_env_values())
 
 
 @app.post("/api/settings")
 async def save_settings(payload: dict):
     """Persist dashboard settings to .env and refresh in-process config."""
-    global FOLDER_ID, API_KEY, GEMINI_API_KEY, FACE_MATCH_THRESHOLD, FACE_MATCH_MIN_CONFIDENCE, FACE_MATCH_MARGIN, FACE_MIN_SAMPLES
-    global FACE_MIN_WIDTH_PX, FACE_MIN_BLUR_VAR
-    global YANDEX_TTS_VOICE, YANDEX_TTS_VOICE_UZ, YANDEX_TTS_VOICE_EN, YANDEX_TTS_VOICE_RU, YANDEX_TTS_ROLE_UZ, YANDEX_TTS_SPEED, YANDEX_TTS_SAMPLE_RATE
-    global face_encoder, face_store
+    global FOLDER_ID, API_KEY, GEMINI_API_KEY, YANDEX_TTS_VOICE_UZ, YANDEX_TTS_SPEED
 
     incoming = payload.get("settings", payload)
     if not isinstance(incoming, dict):
         return JSONResponse({"ok": False, "message": "settings must be an object"}, status_code=400)
 
+    if set(incoming) - DASHBOARD_KEYS:
+        return JSONResponse({'ok':False,'message':'Noma’lum sozlama.'}, status_code=400)
     values = read_env_values()
-    for key in SETTINGS_KEYS:
-        if key in incoming:
-            values[key] = str(incoming.get(key, "") or "").strip()
+    changes = {}
+    for key, raw in incoming.items():
+        value = str(raw if raw is not None else '').strip()
+        if key.endswith('_API_KEY') and not value:
+            continue
+        if any(c in value for c in '\r\n\0') or len(value)>1024:
+            return JSONResponse({'ok':False,'message':'Sozlama qiymati noto‘g‘ri.'},status_code=400)
+        changes[key] = value
+    values.update(changes)
 
-    try:
-        threshold = float(values.get("FACE_MATCH_THRESHOLD") or "0.45")
-    except ValueError:
-        return JSONResponse({"ok": False, "message": "FACE_MATCH_THRESHOLD must be a number"}, status_code=400)
-    try:
-        min_confidence = float(values.get("FACE_MATCH_MIN_CONFIDENCE") or "0.45")
-    except ValueError:
-        return JSONResponse({"ok": False, "message": "FACE_MATCH_MIN_CONFIDENCE must be a number"}, status_code=400)
-    try:
-        match_margin = float(values.get("FACE_MATCH_MARGIN") or "0.04")
-    except ValueError:
-        return JSONResponse({"ok": False, "message": "FACE_MATCH_MARGIN must be a number"}, status_code=400)
-    try:
-        face_min_samples = max(1, int(values.get("FACE_MIN_SAMPLES") or "1"))
-    except ValueError:
-        return JSONResponse({"ok": False, "message": "FACE_MIN_SAMPLES must be an integer"}, status_code=400)
-    try:
-        face_min_width = max(32, int(values.get("FACE_MIN_WIDTH_PX") or "90"))
-    except ValueError:
-        return JSONResponse({"ok": False, "message": "FACE_MIN_WIDTH_PX must be an integer"}, status_code=400)
-    try:
-        face_min_blur = max(0.0, float(values.get("FACE_MIN_BLUR_VAR") or "0"))
-    except ValueError:
-        return JSONResponse({"ok": False, "message": "FACE_MIN_BLUR_VAR must be a number"}, status_code=400)
     try:
         tts_speed = float(values.get("YANDEX_TTS_SPEED") or "1.1")
     except ValueError:
         return JSONResponse({"ok": False, "message": "YANDEX_TTS_SPEED must be a number"}, status_code=400)
-    try:
-        tts_sample_rate = int(values.get("YANDEX_TTS_SAMPLE_RATE") or "48000")
-    except ValueError:
-        return JSONResponse({"ok": False, "message": "YANDEX_TTS_SAMPLE_RATE must be a number"}, status_code=400)
-    if tts_sample_rate not in (16000, 24000, 48000):
-        return JSONResponse({"ok": False, "message": "YANDEX_TTS_SAMPLE_RATE must be 16000, 24000, or 48000"}, status_code=400)
-
-    if (values.get('LLM_PROVIDER') or 'deepseek').lower() not in {'deepseek','openrouter','openai'}:
-        return JSONResponse({'ok':False,'message':'LLM_PROVIDER: openrouter, deepseek yoki openai tanlang.'},status_code=400)
+    if not 0.1 <= tts_speed <= 3:
+        return JSONResponse({'ok':False,'message':'Ovoz tezligi 0.1 dan 3 gacha bo‘lishi kerak.'},status_code=400)
+    for key, allowed in [('LLM_PROVIDER', ('openrouter','gemini')), ('STT_PROVIDER', ('yandex_stream','yandex_sync')),
+                         ('TTS_PROVIDER', ('yandex',))]:
+        if key in changes and changes[key] not in allowed:
+            return JSONResponse({'ok':False,'message':key+' tanlovi noto‘g‘ri.'},status_code=400)
+    if 'LLM_PROVIDER' in changes and not configured_secret(values.get(changes['LLM_PROVIDER'].upper()+'_API_KEY')):
+        return JSONResponse({'ok':False,'message':'Tanlangan suhbat modeli uchun API kalitini kiriting.'},status_code=400)
     for key,default,minimum,maximum in [('OPENROUTER_MAX_TOKENS','256',64,2048),
                                       ('OPENROUTER_HISTORY_TURNS','4',1,20)]:
         try:
@@ -1502,22 +1496,9 @@ async def save_settings(payload: dict):
             return JSONResponse({'ok':False,'message':f'{key}: {minimum}–{maximum} oralig‘ida butun son kiriting.'},status_code=400)
     if (values.get('OPENROUTER_REASONING') or 'false') not in {'true','false'}:
         return JSONResponse({'ok':False,'message':'OPENROUTER_REASONING: true yoki false tanlang.'},status_code=400)
-    if (values.get('TTS_PROVIDER') or 'yandex').lower() not in {'yandex','uzvoice'}:
-        return JSONResponse({'ok':False,'message':'TTS_PROVIDER: yandex yoki uzvoice tanlang.'},status_code=400)
-    if 'uzvoice' in (values.get('STT_PROVIDER','').lower(), values.get('TTS_PROVIDER','').lower()):
-        try:
-            UzVoiceRecognizer(api_key=values.get('UZVOICE_API_KEY',''),
-                realtime_url=values.get('UZVOICE_REALTIME_URL') or None,
-                websocket_url=values.get('UZVOICE_WEBSOCKET_URL') or None,
-                timeout=values.get('UZVOICE_STT_TIMEOUT') or 12)
-            UzVoiceSynthesizer(api_key=values.get('UZVOICE_API_KEY',''),
-                websocket_url=values.get('UZVOICE_WEBSOCKET_URL') or None,
-                timeout=values.get('UZVOICE_TTS_TIMEOUT') or 30)
-        except (ValueError,TypeError):
-            return JSONResponse({'ok':False,'message':'UzVoice HTTPS/WSS manzili yoki timeout noto‘g‘ri. Kalitni URLga qo‘shmang.'},status_code=400)
-    write_env_values(values)
+    write_env_values(changes)
 
-    for key, value in values.items():
+    for key, value in changes.items():
         if value:
             os.environ[key] = value
         else:
@@ -1526,29 +1507,10 @@ async def save_settings(payload: dict):
     FOLDER_ID = configured_secret(values.get("YANDEX_CATALOG_ID"))
     API_KEY = configured_secret(values.get("YANDEX_API_KEY"))
     GEMINI_API_KEY = configured_secret(values.get("GEMINI_API_KEY"))
-    FACE_MATCH_THRESHOLD = threshold
-    FACE_MATCH_MIN_CONFIDENCE = min_confidence
-    FACE_MATCH_MARGIN = match_margin
-    FACE_MIN_SAMPLES = face_min_samples
-    FACE_MIN_WIDTH_PX = face_min_width
-    FACE_MIN_BLUR_VAR = face_min_blur
-    YANDEX_TTS_VOICE = values.get("YANDEX_TTS_VOICE") or "yulduz"
     YANDEX_TTS_VOICE_UZ = values.get("YANDEX_TTS_VOICE_UZ") or YANDEX_TTS_VOICE
-    YANDEX_TTS_VOICE_EN = values.get("YANDEX_TTS_VOICE_EN") or "john"
-    YANDEX_TTS_VOICE_RU = values.get("YANDEX_TTS_VOICE_RU") or "yulduz_ru"
-    YANDEX_TTS_ROLE_UZ = values.get("YANDEX_TTS_ROLE_UZ") or "neutral"
     YANDEX_TTS_SPEED = tts_speed
-    YANDEX_TTS_SAMPLE_RATE = tts_sample_rate
 
-    # These helpers read environment config when created, so recreate lazily.
-    face_encoder = None
-    face_store = None
-
-    return JSONResponse({
-        "ok": True,
-        "path": str(ENV_PATH.resolve()),
-        "settings": values,
-    })
+    return dashboard_settings(values)
 
 
 def _test_yandex_speechkit() -> dict:
@@ -1799,10 +1761,12 @@ def normalize_chat_lang(lang: str | None, text: str = "") -> str:
 
 
 def is_patient_greeting(text: str) -> bool:
-    return bool(set(clean_patient_text(text).split()).intersection({
+    words = set(clean_patient_text(text).split())
+    greetings = {
         "salom", "assalomu", "alaykum", "hello", "hi", "здравствуйте", "привет",
         "alaikum", "salamu", "assalamualaikum", "as-salamu", "assalamu",
-    }))
+    }
+    return bool(words & greetings) and words <= greetings | {"robomed", "robot", "doktor", "va", "rahmat", "there"}
 
 
 def patient_greeting(current_person: dict | None, lang: str) -> str:
@@ -4428,6 +4392,18 @@ async def websocket_endpoint(websocket: WebSocket):
         recognizer = YandexSpeechRecognizer(folder_id=FOLDER_ID, iam_token=API_KEY)
         synthesizer = YandexStreamingSynthesizer(folder_id=FOLDER_ID, iam_token=API_KEY, role=YANDEX_TTS_ROLE_UZ)
     yandex_recognizer = recognizer
+    speech_config = (FOLDER_ID, API_KEY, YANDEX_TTS_ROLE_UZ, YANDEX_TTS_VOICE_UZ)
+
+    def refresh_speech_config():
+        nonlocal speech_config, yandex_recognizer, synthesizer, current_voice
+        updated = (FOLDER_ID, API_KEY, YANDEX_TTS_ROLE_UZ, YANDEX_TTS_VOICE_UZ)
+        if LOCAL_VOICE_MODE or speech_config == updated:
+            return
+        yandex_recognizer = YandexSpeechRecognizer(folder_id=FOLDER_ID, iam_token=API_KEY)
+        synthesizer = YandexStreamingSynthesizer(folder_id=FOLDER_ID, iam_token=API_KEY, role=YANDEX_TTS_ROLE_UZ)
+        if current_lang == "uz-UZ":
+            current_voice = YANDEX_TTS_VOICE_UZ
+        speech_config = updated
     llm         = OpenAIClient()
 
     def llm_configuration():
@@ -4458,10 +4434,10 @@ async def websocket_endpoint(websocket: WebSocket):
     focus_turn = voice_focus.FocusTurn()
 
     def focus_key():
-        if (OFFLINE_MODE or LOCAL_VOICE_MODE or os.getenv("LLM_PROVIDER", "").lower() != "openrouter"
+        if (OFFLINE_MODE or LOCAL_VOICE_MODE or os.getenv("LLM_PROVIDER", "").lower() not in {"openrouter","gemini"}
                 or os.getenv("ROBOMED_GEMINI_FOCUS", "1").lower() in {"0", "false", "off"}):
             return None
-        return configured_secret(os.getenv("OPENROUTER_API_KEY"))
+        return configured_secret(os.getenv("GEMINI_API_KEY")) or configured_secret(os.getenv("OPENROUTER_API_KEY"))
 
     live_mode     = False
     allow_interrupt = False
@@ -4482,6 +4458,7 @@ async def websocket_endpoint(websocket: WebSocket):
 
     def start_stt():
         nonlocal stt_session, partial_stt_task, recognizer
+        refresh_speech_config()
         focus_turn.clear()
         if stt_session:
             try:
@@ -4747,6 +4724,7 @@ async def websocket_endpoint(websocket: WebSocket):
 
     async def process_response(user_text: str, generation: int, *, reply_text: str | None = None):
         nonlocal is_responding, active_tts_session, active_response_task
+        refresh_speech_config()
         await refresh_llm_configuration()
         if generation != response_generation:
             return
@@ -4925,6 +4903,8 @@ async def websocket_endpoint(websocket: WebSocket):
                     doctor_id = int(args.get("doctor_id"))
                 except (TypeError, ValueError):
                     return {"ok": False, "error": "doctor_id (butun son) talab qilinadi"}
+                if doctor_id != consent.get("doctor", {}).get("id"):
+                    return {"ok": False, "error": "Shifokor tanlovini qayta tasdiqlang."}
                 doctor = next((d for d in DOCTOR_DIRECTORY if d.get("id") == doctor_id), None)
                 if not doctor:
                     return {"ok": False, "error": "Bunday doctor_id yo'q"}
@@ -5001,7 +4981,7 @@ async def websocket_endpoint(websocket: WebSocket):
         except Exception as e:
             logger.error("LLM streaming error: %s", safe_error(e))
             provider=getattr(llm,'provider',None)
-            issue = cloud_service_issue(e,provider) if provider in {'deepseek','openrouter','openai'} else None
+            issue = cloud_service_issue(e,provider) if provider in {'deepseek','openrouter','openai','gemini'} else None
             if issue:
                 await websocket.send_json({'type':'chat_error','response_id':generation,**issue})
                 error_text = {
@@ -5281,7 +5261,8 @@ async def websocket_endpoint(websocket: WebSocket):
                     if key and primary_intent not in {"ACTIVE_NOSEBLEED", "BREATHING_DIFFICULTY"} and not (is_emergency_case(final_text) or HOSPITAL.emergency(final_text)
                                     or (hospital_context.get("headache") and HOSPITAL.emergency("boshim ogriyapti " + final_text))):
                         await websocket.send_json({"type": "voice_focus", "status": "checking"})
-                        result = await voice_focus.transcribe(pcm, current_lang, key)
+                        result = await voice_focus.transcribe(pcm, current_lang, key,
+                            direct=bool(configured_secret(os.getenv("GEMINI_API_KEY"))))
                         protected = bool(pending_registration or hospital_context.get("offered_queue"))
                         if result and result[0] == "foreground":
                             secondary_intent = medical_intent.classify(clean_medical(result[1]), hospital_context)
