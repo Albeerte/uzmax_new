@@ -1,5 +1,10 @@
 # RoboMed changes
 
+## v2026.12.21.10 — 2026-12-21
+
+- Distinguish Uzbek nasal complaints from burns. Track reported symptoms and ask one follow-up at a time, with separate active bleeding and emergency responses.
+- Filter retrieval by condition, validate replies before speech, and check conflicting voice transcripts. Test ordered turns and WebSocket speech delivery.
+
 ## v2026.12.21.9 — 2026-12-21
 
 - Read DR and Dr. as “doktor” in Uzbek speech. Keep the title with the surname during streaming and preserve the on-screen spelling.

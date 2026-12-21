@@ -3,6 +3,7 @@ from collections import deque
 import json
 from pathlib import Path
 import re
+from . import medical_intent as medical
 
 CONFIG_DIR = Path(__file__).resolve().parents[1] / 'config'
 
@@ -31,7 +32,7 @@ def reported_duration(text, lang='uz-UZ'):
     tens={'on':10,'yigirma':20,'ottiz':30,'qirq':40,'ellik':50,'oltmish':60,'yetmish':70,'sakson':80,'toqson':90}
     single='|'.join(ones)
     number=r'\d{1,4}|(?:'+'|'.join(tens)+r')(?:\s+(?:'+single+r'))?|'+single
-    units={'kun':'day','hafta':'week','oy':'month','yil':'year','soat':'hour','daqiqa':'minute',
+    units={'kun':'day','hafta':'week','oy':'month','yil':'year','soat':'hour','daqiqa':'minute','minut':'minute',
            'days':'day','day':'day','weeks':'week','week':'week','months':'month','month':'month',
            'years':'year','year':'year','hours':'hour','hour':'hour',
            'дней':'day','дня':'day','день':'day','недели':'week','недель':'week','неделю':'week',
@@ -370,6 +371,99 @@ class HospitalKnowledge:
                     sources=self.sources(['headache','uz_103']))
 
     def respond(self, text, context, lang='uz-UZ', person_name=''):
+        q = clean(text)
+        intent = medical.classify(q, context)
+        duration = reported_duration(q)
+        prior = context.get('medical', {})
+        if not intent and lang == 'uz-UZ' and prior.get('next_question') and not self.emergency(q):
+            followup = medical.short_followup(q, prior, duration)
+            if followup:
+                meta, reply = followup
+                context['medical'] = meta
+                return dict(intent='symptom_followup', reply=reply, medical=meta,
+                            sources=[], is_demo=self.config['is_demo'])
+        if not intent:
+            context.pop('nose_question', None)
+            if prior:
+                context['medical'] = {'context_symptoms': prior['context_symptoms']}
+            return self._respond(text, context, lang, person_name)
+        meta = medical.describe(q, context, intent, duration)
+        context.pop('rag_last_ids', None)
+        context.pop('last_reference', None)
+        if medical.condition(intent) != 'nosebleed':
+            context.pop('nose_question', None)
+            context.pop('nose_details', None)
+        if intent != 'HEADACHE':
+            context.pop('awaiting_headache_symptoms', None)
+        context.pop('offered_queue', None)
+        topic = medical.condition(intent)
+        emergency = self.emergency(q) or (context.get('headache') and self.emergency('boshim ogriyapti '+q))
+        if emergency and (topic != 'nosebleed' or has(q, ('hushsiz','nafas olmayap','insult','zahar','yurak xuruji'))
+                          or self.emergency(re.sub(r'qon ketmoqda|qon toxtamay|qattiq qon', '', q))):
+            answer = self._respond(text, context, lang, person_name)
+        elif intent in medical.NASAL and lang == 'uz-UZ':
+            doctor = self.choose_doctor('lor', {}, fallback=False) or self.doctor(1)
+            context['doctor_id'] = doctor['id']
+            answer = dict(intent='clarify', sources=[], is_demo=self.config['is_demo'])
+            if topic == 'nosebleed':
+                card = next(c for c in self.medical['first_aid'] if c['id']=='nosebleed')
+                context['last_reference'] = 'aid:nosebleed'
+                answer['reply'] = medical.nose_reply(q, context, meta, duration, card)
+                answer['sources'] = self.sources(card['source_ids'])
+                if meta['next_action'] == 'EMERGENCY':
+                    answer['intent'] = 'emergency'
+                elif intent == 'ACTIVE_NOSEBLEED':
+                    answer.update(intent='first_aid', first_aid=card)
+                else:
+                    answer['intent'] = 'symptom_followup'
+            else:
+                context.pop('nose_question', None)
+                answer['reply'] = {
+                    'NASAL_CONGESTION':'Burun bitishi qachondan beri davom etyapti?',
+                    'NASAL_DISCHARGE':'Burningizdan suyuqlik qachondan beri kelyapti?',
+                    'NASAL_UNCLEAR':'Burningiz bitganmi, suyuqlik kelyaptimi yoki qonayaptimi?',
+                }[intent]
+        elif intent == 'BREATHING_DIFFICULTY' and lang == 'uz-UZ':
+            answer = dict(intent='emergency', is_demo=self.config['is_demo'],
+                          reply='Nafasingiz qisilyapti. Darhol navbatchi xodimni chaqiring. Nafas olish juda qiyin bo‘lsa yoki gapira olmasangiz, 103 ga qo‘ng‘iroq qiling.',
+                          sources=self.sources(['breathing','uz_103']))
+        elif intent in {'FEVER','COUGH','NAUSEA','DIZZINESS'} and lang == 'uz-UZ' and not has(q,(
+                'doktor','shifokor','navbat','xona','dori','telefon','yozing','qabul','ichsam','paratsetamol','ibuprofen')):
+            context['doctor_id'] = (self.choose_doctor('terapevt', {}, fallback=False) or self.doctor(1))['id']
+            answer = dict(intent='symptom_followup', is_demo=self.config['is_demo'], sources=[], reply={
+                'FEVER':'Haroratingiz hozir necha daraja?',
+                'COUGH':'Yo‘tal qachondan beri davom etyapti?',
+                'NAUSEA':'Ko‘nglingiz qachondan beri ayniyapti?',
+                'DIZZINESS':'Hozir ham boshingiz aylanyaptimi?',
+            }[intent])
+        else:
+            if intent == 'HEADACHE' and not self.choose_doctor(q, {}, fallback=False):
+                context['doctor_id'] = (self.choose_doctor('terapevt', {}, fallback=False) or self.doctor(1))['id']
+            answer = self._respond(text, context, lang, person_name)
+        if not answer:
+            return None
+        if answer['intent'] == 'emergency':
+            meta.update(next_action='EMERGENCY', department='emergency')
+        elif answer['intent'] == 'first_aid':
+            meta['next_action'] = 'FIRST_AID'
+        if not medical.valid_reply(meta, answer):
+            clarification = ('Burun bilan bog‘liq shikoyatingizni aniqlashtira olasizmi?' if intent in medical.NASAL
+                             else 'Qaysi shikoyat sizni bezovta qilyapti?')
+            answer = dict(intent='clarify', reply=clarification,
+                          sources=[], is_demo=self.config['is_demo'])
+            context.pop('nose_question', None)
+            context.pop('last_reference', None)
+            meta.update(next_action='ASK_CLARIFYING_QUESTION', next_question=None)
+            if emergency or meta['department'] == 'emergency':
+                answer.update(intent='emergency', reply='Darhol xodimni chaqiring yoki 103 ga qo‘ng‘iroq qiling.')
+                meta.update(next_action='EMERGENCY', department='emergency')
+        if answer['reply'].endswith('?'):
+            meta['next_question'] = re.split(r'(?<=[.!?])\s+', answer['reply'])[-1]
+        context['medical'] = meta
+        answer['medical'] = meta
+        return answer
+
+    def _respond(self, text, context, lang='uz-UZ', person_name=''):
         q=clean(text)
         if not q: return None
         lang=lang if lang in ('uz-UZ','ru-RU','en-US') else 'uz-UZ'
@@ -458,7 +552,8 @@ class HospitalKnowledge:
             answer=result('medicine',reply,medicine=medicine)
             answer['sources']=self.sources(medicine['source_ids'] if medicine else ['uz_registry','uz_rx','uz_antibiotics'])
             return answer
-        first_aid=next((card for card in self.medical['first_aid'] if has(q,card['keywords'])),None)
+        first_aid=next((card for card in self.medical['first_aid'] if (
+            re.search(medical.BURN, q) if card['id']=='burns' else has(q,card['keywords']))),None)
         if not first_aid and re.search(r'(?<!\w)bosh(?:im|ingiz|i)?\s+(?:\w+\s+){0,4}ogri',q):
             first_aid=next(card for card in self.medical['first_aid'] if card['id']=='headache')
         if has(q,('birinchi yordam','first aid','первая помощь')) or (first_aid and first_aid['id']!='headache'):
@@ -538,7 +633,7 @@ class HospitalKnowledge:
             answer['sources']=self.sources(['headache','uz_103'])
             return answer
         doctor_question=has(q,('doktor','shifokor','terapevt','qabul','doctor','physician','врач'))
-        duration_reply=(context.get('headache') and not first_aid and
+        duration_reply=(context.get('headache') and context.get('medical',{}).get('intent') in (None,'HEADACHE') and not first_aid and
                         (reported_duration(q,lang) or reported_onset(q)) and not self.choose_doctor(q,{},fallback=False))
         if (first_aid and first_aid['id']=='headache') or duration_reply:
             return self.headache_response(q,context,doctor,lang,prefix)

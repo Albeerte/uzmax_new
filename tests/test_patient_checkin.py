@@ -550,6 +550,22 @@ class PatientCheckInTests(unittest.TestCase):
         self.assertEqual(server.voice_focus.resolve("salom men 2 marta keldim", ("foreground", "Men ikki marta keldim")),
                          ("foreground", "Men ikki marta keldim"))
 
+    def test_nosebleed_turns_share_context_before_voice_output(self):
+        with patch.object(SilentTTS,'feed') as feed, self.client.websocket_connect('/ws/chat') as ws:
+            ws.send_json({'type':'set_settings','live_mode':True})
+            for text, intent in [('3 kun oldin burnim qonagan edi','NOSEBLEED'),
+                                 ('Kecha yana qonadi','NOSEBLEED'),
+                                 ('Hozir ham qon kelyapti','ACTIVE_NOSEBLEED')]:
+                ws.send_json({'type':'text_message','text':text})
+                reply,events=self.read_response(ws)
+                guidance=next(e['guidance'] for e in events if e['type']=='hospital_guidance')
+                self.assertEqual(guidance['medical']['intent'],intent)
+                self.assertNotIn('kuyish',reply.lower())
+                self.assertNotIn('queue_updated',[e['type'] for e in events])
+            spoken=' '.join(call.args[0] for call in feed.call_args_list)
+            self.assertIn('oldinga engashing',spoken)
+            self.assertNotIn('kuyish',spoken.lower())
+
     def test_registration_handoff_stale_frame_and_returning_face(self):
         image = np.random.default_rng(7).integers(0, 255, (160, 160, 3), dtype=np.uint8)
         snapshot = server.REGISTER_FACES_DIR / "pending_test.jpg"

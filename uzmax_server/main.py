@@ -85,7 +85,8 @@ from agent.llm import OpenAIClient, safe_error, cloud_service_issue
 from agent.face_encoder import FaceEncoder
 from agent.face_store import FaceVectorStore
 from agent.hand_serial import HandLink
-from agent.hospital_knowledge import HospitalKnowledge
+from agent.hospital_knowledge import HospitalKnowledge, clean as clean_medical
+from agent import medical_intent
 from agent.contextual_rag import ContextualRag
 from agent import voice_focus
 from agent.medicine_registry import MedicineRegistry
@@ -5276,11 +5277,15 @@ async def websocket_endpoint(websocket: WebSocket):
 
                     pcm = focus_turn.take(msg.get("noisy") is True)
                     key = focus_key() if pcm and msg.get("focus") is True else None
-                    if key and not (is_emergency_case(final_text) or HOSPITAL.emergency(final_text)
+                    primary_intent = medical_intent.classify(clean_medical(final_text), hospital_context) if key else None
+                    if key and primary_intent not in {"ACTIVE_NOSEBLEED", "BREATHING_DIFFICULTY"} and not (is_emergency_case(final_text) or HOSPITAL.emergency(final_text)
                                     or (hospital_context.get("headache") and HOSPITAL.emergency("boshim ogriyapti " + final_text))):
                         await websocket.send_json({"type": "voice_focus", "status": "checking"})
                         result = await voice_focus.transcribe(pcm, current_lang, key)
                         protected = bool(pending_registration or hospital_context.get("offered_queue"))
+                        if result and result[0] == "foreground":
+                            secondary_intent = medical_intent.classify(clean_medical(result[1]), hospital_context)
+                            protected = protected or primary_intent != secondary_intent
                         if not result or result[0] == "foreground":
                             protected = protected or any(
                                 is_affirmative(line) or is_negative(line) or is_new_patient_request(line)

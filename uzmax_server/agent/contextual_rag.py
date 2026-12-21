@@ -4,7 +4,8 @@ import json
 import math
 import re
 
-from .hospital_knowledge import clean, ONSET_LABELS
+from .hospital_knowledge import clean, matches_term, ONSET_LABELS
+from .medical_intent import classify, condition, NOSE
 
 STOP=set(('menga meng siz sizga men bilan uchun nima qanday qanaqa boladi kerak ayt ayting '
           'iltimos tushuntir tushuntiring bu shu va yoki ham bir the a an is are i you me '
@@ -37,6 +38,9 @@ def terms(text):
     words=re.findall(r'[^\W_]+',clean(text),re.UNICODE)
     result=[]
     for word in words:
+        if re.fullmatch(NOSE, word):
+            result.append('burun')
+            continue
         for suffix in ('laringiz','larning','ingiz','imdan','imni','imga','larni','ning','dan','lar','im','ni','ga','da','mi'):
             if word.endswith(suffix) and len(word)>len(suffix)+3:
                 word=word[:-len(suffix)]
@@ -68,6 +72,9 @@ class ContextualRag:
         for card in self.kb.medical['first_aid']:
             add('aid:'+card['id'],'first_aid',card['title'],' '.join(card['steps']+card['avoid']),
                 ' '.join(card['keywords']),card['source_ids'])
+            documents[-1].update(condition=card.get('condition', 'burn_injury' if card['id']=='burns' else card['id']),
+                                 language=card.get('language','uz'),document_type='first_aid',
+                                 source=card.get('source',card['source_ids'][0]), verified=card.get('verified',False))
         for medicine in self.kb.medical['medicines']:
             add('medicine:'+medicine['id'],'medicine',medicine['name'],
                 medicine['summary']+' '+' '.join(medicine['warnings']),
@@ -85,11 +92,21 @@ class ContextualRag:
         if not query_terms:
             return empty
         docs=self._documents()
+        topic=condition(classify(q,context))
+        if topic:
+            docs=[doc for doc in docs if doc['kind']!='first_aid' or doc['condition']==topic]
+            named={'medicine:'+item['id'] for item in self.kb.medical['medicines']
+                   if any(matches_term(q, alias) for alias in item['aliases'])}
+            docs=[doc for doc in docs if doc['kind']!='medicine' or doc['id'] in named]
+        if topic in ('nosebleed','burn_injury') or topic.startswith('nasal_'):
+            docs=[doc for doc in docs if doc.get('condition')==topic]
+        if not docs:
+            return empty
         previous_ids=context.get('rag_last_ids') or [context.get('last_reference')]
         by_id={doc['id']:doc for doc in docs}
         previous=next((by_id[doc_id] for doc_id in previous_ids if doc_id in by_id),None)
         followup=bool(previous and (set(query_terms)&set(terms(previous['title']+' '+previous['text']))))
-        domain=bool(doctor_id or set(query_terms)&set(terms(' '.join(DOMAIN_MARKERS))))
+        domain=bool(topic or doctor_id or set(query_terms)&set(terms(' '.join(DOMAIN_MARKERS))))
         if not domain and not followup:
             return empty
         tokens=[Counter(terms(doc['title']+' '+doc['text']+' '+doc['aliases'])) for doc in docs]
@@ -98,7 +115,7 @@ class ContextualRag:
         frequency=Counter(term for token in tokens for term in token)
         scored=[]
         for doc,token,length in zip(docs,tokens,lengths):
-            score=0
+            score=20 if topic and doc.get('condition')==topic else 0
             for term in set(query_terms):
                 count=token.get(term,0)
                 if count:
@@ -124,7 +141,7 @@ class ContextualRag:
         if any(word in q for word in ('navbat','queue','очеред')):
             payload['current_queue']=({key:patient_queue[key] for key in ('queue_number','estimated_wait_minutes','patients_ahead','doctor_id','doctor_name','room','status')
                                        if key in patient_queue} if isinstance(patient_queue,dict) else {'status':'not_provided'})
-        if context.get('headache'):
+        if context.get('headache') and topic in ('', 'headache'):
             duration=context['headache'].get('duration')
             if isinstance(duration,dict):
                 payload['reported_duration']={key:duration[key] for key in ('count','unit') if key in duration}
