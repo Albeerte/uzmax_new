@@ -1,5 +1,10 @@
 # RoboMed changes
 
+## v2026.12.21.7 — 2026-12-21
+
+- Removed the extra demo-database sentence from booking confirmations in chat and speech. Kept the visual demo marker, room, queue number and estimated wait.
+- Added a WebSocket regression check for the confirmation, speech synthesis input and map metadata.
+
 ## v2026.12.21.6 — 2026-12-21
 
 - Shortened returning-patient and registration greetings to one name and one question. Keep automatic check-in visible on the ticket panel and read queue details on request.

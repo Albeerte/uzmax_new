@@ -2478,8 +2478,6 @@ def hospital_chat_response(user_text: str, current_person=None, lang: str | None
             item = add_patient_to_doctor_queue(current_person, answer['doctor'])
             item = public_doctor_queue_item(item, load_doctor_queue(), lang)
             answer['reply'] = patient_queue_reply(current_person, item, lang).replace('navbat raqamingiz', 'Navbat raqamingiz')
-            if answer['is_demo']:
-                answer['reply'] += ' Shifokor va xona namunaviy bazadan.'
             answer['queue'] = item
             context['offered_queue'] = False
     elif answer['intent'] == 'queue_status':
