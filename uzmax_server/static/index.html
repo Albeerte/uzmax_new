@@ -6,6 +6,7 @@
   <title>RoboMed — Medical + Robot Control</title>
   <link rel="stylesheet" href="/static/hospital.css?v=1">
   <script src="/static/hospital.js?v=1" defer></script>
+  <script src="/static/voice-gate.js?v=1"></script>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🤖</text></svg>">
 
   <style>
@@ -816,15 +817,15 @@
       <!-- Voice controls -->
       <div class="card voice-card">
         <div class="card-head">
-          <span class="card-title">🎙 Voice</span>
+          <span class="card-title">🎙 Ovoz</span>
           <div style="display:flex;gap:14px;align-items:center;">
             <label class="tgl-group">
               <label class="tgl"><input type="checkbox" id="tgl-live"><span class="tgl-track"></span></label>
-              Live
+              Jonli suhbat
             </label>
             <label class="tgl-group">
-              <label class="tgl"><input type="checkbox" id="tgl-interrupt"><span class="tgl-track"></span></label>
-              Interrupt
+              <label class="tgl"><input type="checkbox" id="tgl-interrupt" checked><span class="tgl-track"></span></label>
+              Gapni bo‘lish
             </label>
           </div>
         </div>
@@ -842,7 +843,7 @@
         </div>
 
         <div style="display:flex;align-items:center;gap:14px;padding:14px 16px;">
-          <button id="mic-btn" onclick="toggleMic()">
+          <button id="mic-btn" aria-label="Mikrofon" aria-pressed="false" onclick="toggleMic()">
             <svg viewBox="0 0 24 24">
               <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3zm-1 3a1 1 0 0 1 2 0v8a1 1 0 0 1-2 0V4zM5 10a1 1 0 0 1 1 1 6 6 0 0 0 12 0 1 1 0 0 1 2 0 8 8 0 0 1-7 7.93V21h3a1 1 0 0 1 0 2H8a1 1 0 0 1 0-2h3v-3.07A8 8 0 0 1 4 11a1 1 0 0 1 1-1z"/>
             </svg>
@@ -2369,9 +2370,12 @@ let ws = null, audioCtx = null, mediaStream = null, processor = null, micSource 
 let pendingChatMessages = [];
 let isListening = false, isAgentSpeaking = false;
 let audioQ = [], playingAudio = false, currentRespId = null;
-let liveMode = false, allowInterrupt = false;
+let liveMode = false, allowInterrupt = true;
+let manualMode = false, openingMic = false, micRevision = 0, awaitingTranscript = false;
+let faceStartedVoice = false, voicePaused = false;
+const voiceGate = new VoiceGate();
 let microphoneAutoBlocked = false;
-let sttReady = false, sttReadyTimer = null, pendingAutoListen = false, ttsStreamEnded = false;
+let pendingAutoListen = false, ttsStreamEnded = false;
 let llmStreamDone = false, responseTextCommitted = false;
 let activeAudioSources = [];
 let playbackNextAt = 0;
@@ -2380,32 +2384,13 @@ let browserSpeechQueue = [];
 let browserSpeechSpeaking = false;
 let browserSpeechFallbackEnabled = false;
 let receivedTtsAudioForResponse = false;
-let heardSpeech = false, speechMs = 0, silenceMs = 0, recStartedAt = 0;
-let noiseFloor = 0.005;   // adaptive ambient-noise level (EMA), calibrated per turn
-let preRoll = [];         // recent frames held until speech starts (clean clip onset)
 
-// Absolute floors (quiet rooms) — the adaptive thresholds never go below these.
-const VAD_START = 0.008;
-const VAD_STOP = 0.005;
-const VAD_MIN_SPEECH_MS = 320;
-const VAD_SILENCE_MS = 1600;
-const VAD_MAX_MS = 24000;
-const VAD_NOSPEECH_MS = 10000;  // if no speech starts within this, end the turn without hanging
-// Speech must exceed noiseFloor * MARGIN; below floor * SILENCE_MARGIN counts as silence.
-// This makes steady background noise NOT register as speech (no stuck "listening").
-const VAD_FLOOR_ADAPT = 0.97;
-const VAD_SPEECH_MARGIN = 2.2;
-const VAD_SILENCE_MARGIN = 1.55;
-const PREROLL_FRAMES = 8;
-
-function enableLiveConversation() {
-  if (microphoneAutoBlocked) return;
+function enableLiveConversation(fromFace = true) {
+  if (microphoneAutoBlocked || manualMode || liveMode || (fromFace && voicePaused)) return;
+  faceStartedVoice = fromFace;
   liveMode = true;
-  allowInterrupt = true;
   const liveToggle = document.getElementById('tgl-live');
-  const interruptToggle = document.getElementById('tgl-interrupt');
   if (liveToggle) liveToggle.checked = true;
-  if (interruptToggle) interruptToggle.checked = true;
   sendChatJson({
     type:'set_settings',
     live_mode:liveMode,
@@ -2414,6 +2399,11 @@ function enableLiveConversation() {
 }
 
 function sendChatJson(payload) {
+  if (payload.type === 'person_left' && faceStartedVoice) {
+    resetVoiceSession();
+    if (ws?.readyState === WebSocket.OPEN)
+      ws.send(JSON.stringify({type:'set_settings',live_mode:false,allow_interrupt:allowInterrupt}));
+  }
   const message = JSON.stringify(payload);
   if (ws && ws.readyState === WebSocket.OPEN) {
     ws.send(message);
@@ -2433,7 +2423,6 @@ function wsInit() {
     setWS(true);
     activeKnownPersonId = null;
     faceIdentityRevision++;
-    chatMsg('ai', '✅ Server bilan ulandi');
     ws.send(JSON.stringify({ type:'set_settings', live_mode:liveMode, allow_interrupt:allowInterrupt }));
     ws.send(JSON.stringify({ type:'set_language',  lang: document.getElementById('lang-sel').value }));
     pendingChatMessages.splice(0).forEach(message => ws.send(message));
@@ -2442,7 +2431,12 @@ function wsInit() {
       ws.send(JSON.stringify({type:'start_registration'}));
     }
   };
-  ws.onclose = () => { setWS(false); setTimeout(wsInit, 3000); };
+  ws.onclose = () => {
+    setWS(false);
+    resetVoiceSession();
+    updateDirectionVitals();
+    setTimeout(wsInit, 3000);
+  };
   ws.onerror = () => setWS(false);
 
   ws.onmessage = async ({ data }) => {
@@ -2469,10 +2463,12 @@ function wsInit() {
         unknownFaceSince = 0;
         lastFaceIdentifyAt = 0;
         setFaceUi('known', m.person, "Ro'yxatdan o'tgan bemor");
+        if (m.queue) displayTicket(m.queue);
         if (document.getElementById('page-patients')?.classList.contains('active')) loadPatients(true);
         if (document.getElementById('page-doctors')?.classList.contains('active')) loadDoctorsQueue(true);
         break;
       case 'queue_updated':
+        if (m.queue) displayTicket(m.queue);
         if (document.getElementById('page-doctors')?.classList.contains('active')) loadDoctorsQueue(true);
         break;
       case 'hospital_guidance':
@@ -2483,7 +2479,6 @@ function wsInit() {
         break;
       case 'stt_ready':
         if (document.getElementById('stt-source')) document.getElementById('stt-source').textContent = m.provider === 'uzvoice' ? '· UzVoice' : m.provider ? '· ' + m.provider : '';
-        sttReady = true;
         setSttPreview('Tinglanyapti...', 'listening');
         micState('listening');
         break;
@@ -2492,12 +2487,14 @@ function wsInit() {
         setSttPreview(m.text, 'final');
         break;
       case 'stt_empty':
+        awaitingTranscript = false;
         setSttPreview('Nutq aniqlanmadi. Qayta gapiring.', 'empty');
         micState('idle');
         pendingAutoListen = !!liveMode;
         maybeAutoListen();
         break;
       case 'response_started':
+        awaitingTranscript = false;
         document.getElementById('tts-source').textContent = m.tts_provider === 'uzvoice'
           ? '· Fotima / UzVoice' : m.tts_provider === 'yandex' ? '· Yandex' : '';
         currentRespId = m.response_id;
@@ -2510,6 +2507,7 @@ function wsInit() {
         pendingAutoListen = false;
         stopAudioPlayback();
         micState('speaking');
+        if (liveMode && allowInterrupt) startRec();
         setStreamText('');
         break;
       case 'llm_partial':
@@ -2552,9 +2550,13 @@ function wsInit() {
         }
         break;
       case 'interrupt':
-        stopAudioPlayback();
-        isAgentSpeaking = false;
-        ttsStreamEnded = true;
+        cancelPlayback();
+        if (m.reset_input) {
+          voiceGate.reset();
+          awaitingTranscript = false;
+          setSttPreview('', 'idle');
+        }
+        if (m.clear_queue) updateDirectionVitals();
         micState(isListening ? 'listening' : 'idle');
         break;
       case 'ready_to_listen':
@@ -2562,8 +2564,9 @@ function wsInit() {
         maybeAutoListen();
         break;
       case 'chat_error':
+        awaitingTranscript = false;
         chatMsg('ai', m.message || 'Xatolik yuz berdi.');
-        micState('idle');
+        micState(isListening ? 'listening' : 'idle');
         break;
     }
   };
@@ -2599,6 +2602,11 @@ function sendTextChat() {
     chatMsg('ai', 'Server bilan aloqa yoq.');
     return;
   }
+  if (voiceGate.active) {
+    voiceGate.reset();
+    ws.send(JSON.stringify({type:'cancel_speech'}));
+  }
+  cancelPlayback();
   chatMsg('user', text);
   input.value = '';
   setStreamText('');
@@ -2644,11 +2652,19 @@ function stopAudioPlayback() {
   stopBrowserSpeech();
 }
 
+function cancelPlayback() {
+  stopAudioPlayback();
+  isAgentSpeaking = false;
+  currentRespId = null;
+  ttsStreamEnded = llmStreamDone = false;
+  setStreamText('');
+}
+
 function finishAssistantPlayback() {
   playingAudio = false;
   isAgentSpeaking = false;
   currentRespId = null;
-  micState('idle');
+  micState(isListening ? 'listening' : 'idle');
   if (liveMode) {
     pendingAutoListen = true;
     maybeAutoListen();
@@ -2666,8 +2682,12 @@ function commitAssistantText() {
 }
 
 function maybeAutoListen() {
-  if (!pendingAutoListen || !liveMode || isListening || isAgentSpeaking || playingAudio || audioQ.length || browserSpeechSpeaking) return;
+  if (!pendingAutoListen || !liveMode || isAgentSpeaking || playingAudio || audioQ.length || browserSpeechSpeaking) return;
   pendingAutoListen = false;
+  if (isListening) {
+    if (!awaitingTranscript) micState('listening');
+    return;
+  }
   startRec();
 }
 
@@ -2730,7 +2750,7 @@ function completeAudioSource(src) {
 async function scheduleAudioPlayback() {
   if (!audioQ.length && !activeAudioSources.length) {
     playingAudio = false;
-    if (ttsStreamEnded) finishAssistantPlayback();
+    if (ttsStreamEnded && llmStreamDone) finishAssistantPlayback();
     return;
   }
   if (!audioQ.length) return;
@@ -2761,124 +2781,137 @@ function playNext() {
 }
 
 function toggleMic() {
+  if (ws?.readyState !== WebSocket.OPEN) return;
   if (isAgentSpeaking && allowInterrupt) {
-    ws && ws.send(JSON.stringify({type:'interrupt'}));
-    stopAudioPlayback();
-    isAgentSpeaking=false;
-  }
-  isListening ? stopRec() : startRec();
-}
-async function startRec() {
-  if (!ws || ws.readyState!==WebSocket.OPEN) { alert('Server ulanmagan'); return; }
-  if (isListening) return;
-  if (isAgentSpeaking && !allowInterrupt) return;
-  pendingAutoListen = false;
-  sttReady = false;
-  heardSpeech = false;
-  speechMs = 0;
-  silenceMs = 0;
-  noiseFloor = 0.005;
-  preRoll = [];
-  recStartedAt = performance.now();
-  await ensureCtx();
-  ws.send(JSON.stringify({type:'start_speech'}));
-  clearTimeout(sttReadyTimer);
-  sttReadyTimer = setTimeout(() => { sttReady = true; }, 600);
-  try {
-    mediaStream = await navigator.mediaDevices.getUserMedia({
-      audio: { echoCancellation:true, noiseSuppression:true, autoGainControl:true }
-    });
-  } catch(e) {
-    clearTimeout(sttReadyTimer);
-    sttReady = false;
-    disableUnavailableMicrophone(e);
-    ws.send(JSON.stringify({type:'end_speech'}));
+    ws.send(JSON.stringify({type:'interrupt'}));
+    cancelPlayback();
+    if (isListening) {
+      voiceGate.reset();
+      micState('listening');
+      return;
+    }
+  } else if (isListening || openingMic) {
+    if (liveMode) {
+      voicePaused = true;
+      faceStartedVoice = false;
+      liveMode = pendingAutoListen = false;
+      document.getElementById('tgl-live').checked = false;
+      ws.send(JSON.stringify({type:'set_settings', live_mode:false, allow_interrupt:allowInterrupt}));
+    }
+    if (voiceGate.active) endVoiceTurn();
+    else releaseMic();
     return;
   }
   microphoneAutoBlocked = false;
-  micSource = audioCtx.createMediaStreamSource(mediaStream);
-  micMuteGain = audioCtx.createGain();
-  micMuteGain.gain.value = 0;
-  processor  = audioCtx.createScriptProcessor(4096,1,1);
-  micSource.connect(processor);
-  processor.connect(micMuteGain);
-  micMuteGain.connect(audioCtx.destination);
-  isListening = true;
-  micState('listening');
-  processor.onaudioprocess = e => {
-    if (!isListening || !sttReady || !ws || ws.readyState !== WebSocket.OPEN) return;
-    const f32 = e.inputBuffer.getChannelData(0);
-    const vol  = f32.reduce((s,v)=>s+Math.abs(v),0)/f32.length;
-    document.getElementById('vol-bar').style.width = Math.min(vol*320,100)+'%';
-    document.getElementById('vol-wrap').style.opacity='1';
-    const frameMs = (f32.length / audioCtx.sampleRate) * 1000;
-    // Adaptive thresholds relative to the measured ambient noise floor, so steady
-    // background noise does not count as speech (prevents the stuck "listening" turn).
-    const speechThresh  = Math.max(VAD_START, noiseFloor * VAD_SPEECH_MARGIN);
-    const silenceThresh = Math.max(VAD_STOP,  noiseFloor * VAD_SILENCE_MARGIN);
-    if (vol >= speechThresh) {
-      heardSpeech = true;
-      speechMs += frameMs;
-      silenceMs = 0;
-    } else {
-      // Not speech: slowly track the ambient floor (always, so loud rooms raise the bar).
-      noiseFloor = VAD_FLOOR_ADAPT * noiseFloor + (1 - VAD_FLOOR_ADAPT) * vol;
-      if (heardSpeech && vol <= silenceThresh) silenceMs += frameMs;
-      else if (heardSpeech) silenceMs = Math.max(0, silenceMs - frameMs);
-    }
-    const samples16k = downsampleTo16k(f32, audioCtx.sampleRate);
-    const i16 = new Int16Array(samples16k.length);
-    for (let i=0;i<samples16k.length;i++) i16[i]=Math.max(-32768,Math.min(32767,samples16k[i]*32767));
-    // Filter before the provider: only stream once speech has started, with a short
-    // pre-roll so the first word's onset isn't clipped. Pure-noise turns send nothing.
-    if (heardSpeech) {
-      if (preRoll.length) { preRoll.forEach(b => ws.send(b)); preRoll = []; }
-      ws.send(i16.buffer);
-    } else {
-      preRoll.push(i16.buffer);
-      if (preRoll.length > PREROLL_FRAMES) preRoll.shift();
-    }
-    const elapsed = performance.now() - recStartedAt;
-    if ((heardSpeech && speechMs >= VAD_MIN_SPEECH_MS && silenceMs >= VAD_SILENCE_MS)
-        || (!heardSpeech && elapsed >= VAD_NOSPEECH_MS)
-        || elapsed >= VAD_MAX_MS) {
-      stopRec();
-    }
-  };
+  voicePaused = false;
+  enableLiveConversation(false);
+  startRec();
 }
-function stopRec() {
-  if (!isListening && !processor && !mediaStream) return;
-  isListening=false;
-  clearTimeout(sttReadyTimer);
-  sttReady = false;
-  if (processor)   { processor.disconnect(); processor.onaudioprocess=null; processor=null; }
-  if (micSource)   { micSource.disconnect(); micSource=null; }
-  if (micMuteGain) { micMuteGain.disconnect(); micMuteGain=null; }
-  if (mediaStream) { mediaStream.getTracks().forEach(t=>t.stop()); mediaStream=null; }
-  document.getElementById('vol-bar').style.width='0';
-  document.getElementById('vol-wrap').style.opacity='.35';
-  micState('processing');
-  ws && ws.send(JSON.stringify({type:'end_speech'}));
-}
-function micState(s) {
-  const btn  = document.getElementById('mic-btn');
-  const stat = document.getElementById('mic-status');
-  const hint = document.getElementById('mic-hint');
-  const hero = document.getElementById('voice-hero');
-  btn.className = '';
-  if (s==='listening') {
-    btn.classList.add('listening');
-    stat.textContent='Tinglayapman…'; hint.textContent='Qayta bosib to\'xtating';
-    hero.style.display='block';
-  } else if (s==='speaking') {
-    btn.classList.add('speaking');
-    stat.textContent='Robot gapirmoqda…'; hint.textContent=allowInterrupt?'Bosib to\'xtatish mumkin':'';
-    hero.style.display='block';
-  } else {
-    stat.textContent='Tayyor'; hint.textContent='Tugmani bosib gapiring';
-    hero.style.display='none';
+
+async function startRec() {
+  if (ws?.readyState !== WebSocket.OPEN || isListening || openingMic || microphoneAutoBlocked) return;
+  if (isAgentSpeaking && !allowInterrupt) return;
+  const revision = ++micRevision;
+  openingMic = true;
+  try {
+    await ensureCtx();
+    if (revision !== micRevision) return;
+    const stream = await navigator.mediaDevices.getUserMedia({
+      audio: {echoCancellation:true, noiseSuppression:true, autoGainControl:true}
+    });
+    if (revision !== micRevision || ws?.readyState !== WebSocket.OPEN) {
+      stream.getTracks().forEach(track => track.stop());
+      return;
+    }
+    mediaStream = stream;
+    voiceGate.reset();
+    micSource = audioCtx.createMediaStreamSource(stream);
+    micMuteGain = audioCtx.createGain();
+    micMuteGain.gain.value = 0;
+    processor = audioCtx.createScriptProcessor(2048,1,1);
+    micSource.connect(processor);
+    processor.connect(micMuteGain);
+    micMuteGain.connect(audioCtx.destination);
+    isListening = true;
+    micState(isAgentSpeaking ? 'speaking' : 'listening');
+    const openedAt = performance.now();
+    processor.onaudioprocess = e => {
+      if (revision !== micRevision || !isListening || ws?.readyState !== WebSocket.OPEN) return;
+      if (awaitingTranscript || (isAgentSpeaking && !allowInterrupt)) return;
+      if (!liveMode && !voiceGate.active && performance.now() - openedAt > 10000) {
+        releaseMic();
+        return;
+      }
+      processMicFrame(e.inputBuffer.getChannelData(0));
+    };
+    stream.getAudioTracks()[0].onended = () => {
+      if (revision === micRevision) {
+        releaseMic();
+        disableUnavailableMicrophone();
+      }
+    };
+  } catch(error) {
+    if (revision === micRevision) {
+      releaseMic();
+      disableUnavailableMicrophone(error);
+    }
+  } finally {
+    if (revision === micRevision) openingMic = false;
   }
 }
+
+function processMicFrame(samples) {
+  const level = samples.reduce((sum,v) => sum + Math.abs(v),0) / samples.length;
+  document.getElementById('vol-bar').style.width = Math.min(level*320,100)+'%';
+  document.getElementById('vol-wrap').style.opacity='1';
+  const down = downsampleTo16k(samples, audioCtx.sampleRate);
+  const pcm = new Int16Array(down.length);
+  for (let i=0;i<down.length;i++) pcm[i]=Math.max(-32768, Math.min(32767, down[i]*32767));
+  const turn = voiceGate.frame(level, samples.length * 1000 / audioCtx.sampleRate, pcm.buffer, isAgentSpeaking);
+  if (!turn) return;
+  if (turn.start) {
+    // Ordered WebSocket frames let start_speech cancel the old generation before PCM arrives.
+    if (isAgentSpeaking) cancelPlayback();
+    micState('listening');
+    setSttPreview('Tinglanyapti...', 'listening');
+    ws.send(JSON.stringify({type:'start_speech'}));
+  }
+  for (const frame of turn.frames) ws.send(frame);
+  if (turn.end) endVoiceTurn();
+}
+
+function endVoiceTurn() {
+  voiceGate.reset();
+  awaitingTranscript = true;
+  ws.send(JSON.stringify({type:'end_speech'}));
+  if (!liveMode) releaseMic();
+  micState('processing');
+}
+
+function releaseMic() {
+  micRevision++;
+  openingMic = isListening = false;
+  if (voiceGate.active && ws?.readyState === WebSocket.OPEN)
+    ws.send(JSON.stringify({type:'cancel_speech'}));
+  voiceGate.reset();
+  if (processor) { processor.onaudioprocess=null; processor.disconnect(); processor=null; }
+  if (micSource) { micSource.disconnect(); micSource=null; }
+  if (micMuteGain) { micMuteGain.disconnect(); micMuteGain=null; }
+  if (mediaStream) { mediaStream.getTracks().forEach(track => track.stop()); mediaStream=null; }
+  document.getElementById('vol-bar').style.width='0';
+  document.getElementById('vol-wrap').style.opacity='.35';
+  micState(isAgentSpeaking ? 'speaking' : 'idle');
+}
+
+function resetVoiceSession() {
+  cancelPlayback();
+  faceStartedVoice = false;
+  awaitingTranscript = pendingAutoListen = liveMode = false;
+  document.getElementById('tgl-live').checked = false;
+  releaseMic();
+  setSttPreview('', 'idle');
+}
+
 function micState(s) {
   const btn  = document.getElementById('mic-btn');
   const stat = document.getElementById('mic-status');
@@ -2887,25 +2920,26 @@ function micState(s) {
   const lang = document.getElementById('lang-sel')?.value || 'uz-UZ';
   const labels = {
     'uz-UZ': {
-      listening: ['Tinglayapman...', "Gap tugasa o'zi to'xtaydi"],
-      speaking: ['Robot gapirmoqda...', allowInterrupt ? "Bosib to'xtatish mumkin" : ''],
+      listening: ['Tinglayapman…', liveMode ? 'Suhbatni tugatish uchun bosing' : 'Pauzada ovoz yuboriladi'],
+      speaking: ['Gapiryapman…', allowInterrupt ? (isListening ? 'Gapirsangiz, to‘xtayman' : 'Bosib to‘xtating') : ''],
       processing: ['Tushunyapman...', 'Javob tayyorlanmoqda'],
       idle: ['Tayyor', 'Tugmani bosib gapiring'],
     },
     'en-US': {
-      listening: ['Listening...', 'It stops automatically after silence'],
-      speaking: ['Robot is speaking...', allowInterrupt ? 'Press to interrupt' : ''],
+      listening: ['Listening...', liveMode ? 'Tap to end live chat' : 'Pause to send'],
+      speaking: ['Speaking...', allowInterrupt ? (isListening ? 'Speak to interrupt' : 'Press to interrupt') : ''],
       processing: ['Understanding...', 'Preparing the answer'],
       idle: ['Ready', 'Press the button and speak'],
     },
     'ru-RU': {
-      listening: ['Слушаю...', 'Остановится автоматически после паузы'],
-      speaking: ['Робот говорит...', allowInterrupt ? 'Нажмите, чтобы прервать' : ''],
+      listening: ['Слушаю...', liveMode ? 'Нажмите, чтобы завершить' : 'Пауза для отправки'],
+      speaking: ['Говорю...', allowInterrupt ? (isListening ? 'Заговорите, чтобы прервать' : 'Нажмите, чтобы прервать') : ''],
       processing: ['Распознаю...', 'Готовлю ответ'],
       idle: ['Готово', 'Нажмите кнопку и говорите'],
     },
   };
   const copy = labels[lang] || labels['uz-UZ'];
+  btn.setAttribute('aria-pressed', String(isListening));
   btn.className = '';
   if (s==='listening') {
     btn.classList.add('listening');
@@ -2989,6 +3023,13 @@ function updateDirectionVitals(direction='—', queueText='Doctor route and queu
   }
 }
 
+function displayTicket(ticket) {
+  const lang = document.getElementById('lang-sel').value;
+  const label = {'uz-UZ':'Navbat', 'en-US':'Queue', 'ru-RU':'Очередь'}[lang] || 'Navbat';
+  updateDirectionVitals(ticket.doctor_name, [ticket.room, ticket.estimated_wait_text].filter(Boolean).join(' · '),
+                        label + ' №' + ticket.queue_number, 'ok');
+}
+
 function updateDirectionFromText(text='') {
   const speciality = text.match(/Sizga\s+(.+?)\s+shifokori/i)?.[1]
     || text.match(/Recommended specialist:\s*([^\n.]+)/i)?.[1]
@@ -3027,14 +3068,25 @@ function disableUnavailableMicrophone(error) {
 
 document.getElementById('tgl-live').addEventListener('change', function() {
   microphoneAutoBlocked = false;
+  voicePaused = faceStartedVoice = false;
   liveMode = this.checked;
-  ws && ws.send(JSON.stringify({type:'set_settings',live_mode:liveMode,allow_interrupt:allowInterrupt}));
-  pendingAutoListen = liveMode;
-  maybeAutoListen();
+  manualMode = !liveMode;
+  pendingAutoListen = false;
+  sendChatJson({type:'set_settings',live_mode:liveMode,allow_interrupt:allowInterrupt});
+  if (!liveMode) {
+    if (isAgentSpeaking || awaitingTranscript) sendChatJson({type:'interrupt'});
+    resetVoiceSession();
+  } else {
+    startRec();
+  }
 });
 document.getElementById('tgl-interrupt').addEventListener('change', function() {
   allowInterrupt = this.checked;
-  ws && ws.send(JSON.stringify({type:'set_settings',live_mode:liveMode,allow_interrupt:allowInterrupt}));
+  sendChatJson({type:'set_settings',live_mode:liveMode,allow_interrupt:allowInterrupt});
+  if (isAgentSpeaking) {
+    if (liveMode && allowInterrupt) startRec();
+    micState('speaking');
+  }
 });
 function setLang(lang) {
   ws && ws.send(JSON.stringify({type:'set_language',lang}));

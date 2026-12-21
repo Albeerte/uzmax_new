@@ -1,5 +1,12 @@
 # RoboMed changes
 
+## v2026.12.21.6 — 2026-12-21
+
+- Shortened returning-patient and registration greetings to one name and one question. Keep automatic check-in visible on the ticket panel and read queue details on request.
+- Added hands-free voice turns, speech interruption during playback, local onset detection with buffered first syllables, and a longer pause allowance for extended speech. Live off releases the microphone. Face-triggered listening ends on departure.
+- Removed unfinished interrupted requests from model history. Preserve prior completed exchanges and suppress stale readiness after cancellation.
+- Passed 152 Python and 16 Node checks. Verified Yandex streaming STT, OpenRouter and Yandex Yulduz audio with synthetic Uzbek input, including playback interruption and automatic re-listening in Edge at 1280 × 800. Physical microphone sensitivity, loudspeaker echo and Raspberry Pi performance remain unverified.
+
 ## v2026.12.21.5 — 2026-12-21
 
 - Removed the marked long top-to-side connectors and their black-base grooves. Kept the top ornament as one 125.9 × 148.9 × 0.6 mm flat piece; supplied four separate flat side bands instead of a connected unfolding net.

@@ -1807,9 +1807,9 @@ def patient_greeting(current_person: dict | None, lang: str) -> str:
     if current_person:
         name = patient_display_name(current_person)
         return {
-            "uz-UZ": f"Assalomu alaykum, {name}! Hol-ahvolingiz qanday, sizni nima bezovta qilyapti?",
-            "en-US": f"Hello, {name}! How are you feeling? What is bothering you?",
-            "ru-RU": f"Здравствуйте, {name}! Как вы себя чувствуете? Что вас беспокоит?",
+            "uz-UZ": f"Assalomu alaykum, {name}! O‘zingizni qanday his qilyapsiz?",
+            "en-US": f"Hello, {name}! How are you feeling?",
+            "ru-RU": f"Здравствуйте, {name}! Как вы себя чувствуете?",
         }[lang]
     return {
         "uz-UZ": "Assalomu alaykum! Men RoboMed shifoxona robotiman. Sizni ro'yxatdan o'tkazishim uchun ism va familiyangizni ayting.",
@@ -4550,6 +4550,9 @@ async def websocket_endpoint(websocket: WebSocket):
         if active_response_task and not active_response_task.done():
             active_response_task.cancel()
             active_response_task = None
+            # A cancelled, unanswered request must not be answered alongside the next one.
+            if messages[-1]["role"] == "user":
+                messages.pop()
         is_responding = False
 
     messages = [{"role": "system",
@@ -4704,7 +4707,7 @@ async def websocket_endpoint(websocket: WebSocket):
         last_auto_greet_key = "unknown_patient"
         last_auto_greet_at = time.time()
         messages[:] = [{"role": "system", "content": build_system_prompt(None, True, current_lang)}]
-        await websocket.send_json({"type": "interrupt"})
+        await websocket.send_json({"type": "interrupt", "reset_input": True, "clear_queue": True})
         await websocket.send_json({"type": "registration_started", "registration_id": manual_registration_id})
         return patient_greeting(None, current_lang)
 
@@ -4722,18 +4725,20 @@ async def websocket_endpoint(websocket: WebSocket):
             return None
         person, message = await register_pending_person(text)
         if person:
-            item = await publish_registered_patient(person)
+            await publish_registered_patient(person)
             full_name = patient_display_name(person)
-            return (
-                f"Rahmat, {full_name}. Siz ro'yxatdan o'tdingiz. "
-                f"{patient_queue_reply(person, item, current_lang)} "
-                "Hol-ahvolingiz qanday, sizni nima bezovta qilyapti?"
-            )
+            return {
+                "uz-UZ": f"Rahmat, {full_name}. Siz ro'yxatdan o'tdingiz. Sizni nima bezovta qilyapti?",
+                "en-US": f"Thank you, {full_name}. You're checked in. How are you feeling?",
+                "ru-RU": f"Спасибо, {full_name}. Вы зарегистрированы. Что вас беспокоит?",
+            }[current_lang]
         return message
 
     async def process_response(user_text: str, generation: int, *, reply_text: str | None = None):
         nonlocal is_responding, active_tts_session, active_response_task
         await refresh_llm_configuration()
+        if generation != response_generation:
+            return
         is_responding = True
         response_cancelled.clear()
         messages[0] = {
@@ -4741,6 +4746,14 @@ async def websocket_endpoint(websocket: WebSocket):
             "content": build_system_prompt(current_person, onboarding=bool(pending_registration),
                                            current_lang=current_lang),
         }
+        if live_mode:
+            messages[0]["content"] += (
+                "\nThis is a live voice conversation. Speak naturally in the selected language. "
+                "Answer the latest question first, usually in one or two short sentences. "
+                "Ask at most one necessary follow-up. Use prior answers, avoid repeating the "
+                "greeting or name, and give queue details only on request. Keep essential "
+                "safety information and requested directions. Use plain spoken text."
+            )
         if OFFLINE_MODE:
             llm.language = current_lang
         if getattr(llm, "brain", None):
@@ -4869,14 +4882,13 @@ async def websocket_endpoint(websocket: WebSocket):
                 current_person = person
                 registered_sample_paths.update(sample.get("snapshot_path") for sample in samples)
                 pending_registration = None
-                item = await publish_registered_patient(person)
+                await publish_registered_patient(person)
                 return {
                     "ok": True,
                     "full_name": person.get("full_name") or f"{first_name} {last_name}".strip(),
                     "person_id": person.get("person_id"),
                     "thermal": latest_thermal_text(person),
-                    "queue": item,
-                    "next_instruction": "Bemorga ro'yxatdan o'tgani haqida ayting va so'rang: Hol-ahvolingiz qanday, sizni nima bezovta qilyapti?",
+                    "next_instruction": "Ro'yxatdan o'tganini qisqa tasdiqlang. Faqat bitta savol bering: Sizni nima bezovta qilyapti?",
                 }
             if name == "find_doctor":
                 symptoms = str(args.get("symptoms", "")).strip()
@@ -5039,7 +5051,7 @@ async def websocket_endpoint(websocket: WebSocket):
         if generation == response_generation:
             is_responding = False
 
-        if live_mode and not was_cancelled:
+        if live_mode and generation == response_generation and not response_cancelled.is_set():
             await websocket.send_json({"type": "ready_to_listen"})
 
     try:
@@ -5076,7 +5088,7 @@ async def websocket_endpoint(websocket: WebSocket):
                     allow_interrupt = msg.get("allow_interrupt", False)
 
                 elif msg_type == "start_speech":
-                    if is_responding and allow_interrupt:
+                    if active_response_task and allow_interrupt:
                         force_cancel_response()
                         await websocket.send_json({"type": "interrupt"})
                     start_stt()
@@ -5085,8 +5097,11 @@ async def websocket_endpoint(websocket: WebSocket):
                         ('local' if LOCAL_VOICE_MODE else 'yandex_stream' if selected=='uzvoice' and current_lang!='uz-UZ' else selected),
                         'lang':current_lang})
 
+                elif msg_type == "cancel_speech":
+                    stop_stt()
+
                 elif msg_type == "interrupt":
-                    if is_responding:
+                    if active_response_task:
                         force_cancel_response()
                         await websocket.send_json({"type": "interrupt"})
 
@@ -5107,7 +5122,7 @@ async def websocket_endpoint(websocket: WebSocket):
                     pending_registration = None
                     messages[:] = [{"role":"system","content":build_system_prompt(None, False, current_lang)}]
                     registered_sample_paths.clear()
-                    await websocket.send_json({"type":"interrupt"})
+                    await websocket.send_json({"type": "interrupt", "reset_input": True, "clear_queue": True})
                     if manual_registration_id:
                         manual_registration_id = None
                         last_auto_greet_key = None
@@ -5179,13 +5194,10 @@ async def websocket_endpoint(websocket: WebSocket):
                             llm.brain.new_session()
                         messages[:] = [{"role":"system","content":build_system_prompt(
                             current_person, bool(pending_registration), current_lang)}]
-                        await websocket.send_json({"type":"interrupt"})
+                        await websocket.send_json({"type": "interrupt", "reset_input": True, "clear_queue": not current_person})
                     if not is_responding or identity_changed:
                         if current_person:
-                            greeting = (
-                                f"{patient_greeting(current_person, current_lang)} "
-                                f"{patient_queue_reply(current_person, queue_item, current_lang)}"
-                            )
+                            greeting = patient_greeting(current_person, current_lang)
                             greet_key = current_person["person_id"]
                         elif pending_registration:
                             greeting = patient_greeting(None, current_lang)
@@ -5214,7 +5226,6 @@ async def websocket_endpoint(websocket: WebSocket):
                                 force_cancel_response()
                             last_auto_greet_key = greet_key
                             last_auto_greet_at = now
-                            messages.append({"role": "user", "content": greeting})
                             response_generation += 1
                             active_response_task = asyncio.create_task(
                                 process_response(greeting, response_generation, reply_text=greeting)
@@ -5224,7 +5235,7 @@ async def websocket_endpoint(websocket: WebSocket):
                     final_text = (msg.get("text") or "").strip()
                     if not final_text:
                         continue
-                    if is_responding:
+                    if active_response_task:
                         force_cancel_response()
                     last_auto_greet_at = time.time()   # keep session fresh: grace runs from last interaction
                     registration_reply = await registration_reply_for(final_text)
@@ -5268,7 +5279,7 @@ async def websocket_endpoint(websocket: WebSocket):
                             await websocket.send_json({"type": "ready_to_listen"})
                         continue
 
-                    if is_responding:
+                    if active_response_task:
                         force_cancel_response()
 
                     await websocket.send_json({"type": "stt_final", "text": final_text})

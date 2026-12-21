@@ -151,6 +151,30 @@ class PatientCheckInTests(unittest.TestCase):
         self.assertEqual(created, ['test-old-key','test-new-key','test-router-key'])
         self.assertTrue(any(message.get('content')=='Birinchi javob.' for message in histories[-1]))
 
+    def test_voice_interrupt_discards_only_the_unanswered_prompt(self):
+        histories = []
+        class RecordingChat(OfflineChat):
+            async def get_response_stream(self, messages, **kwargs):
+                histories.append(list(messages))
+                if "ALFA731" in messages[-1]["content"]:
+                    await asyncio.sleep(10)
+                yield "Javob."
+
+        with patch.object(server, "OpenAIClient", RecordingChat), self.client.websocket_connect("/ws/chat") as ws:
+            ws.send_json({"type": "set_settings", "live_mode": True, "allow_interrupt": True})
+            ws.send_json({"type": "text_message", "text": "Robotlar haqida gapiring."})
+            self.read_response(ws)
+            ws.send_json({"type": "text_message", "text": "ALFA731 haqida gapiring."})
+            self.assertEqual(ws.receive_json()["type"], "response_started")
+            ws.send_json({"type": "interrupt"})
+            while ws.receive_json()["type"] != "interrupt":
+                pass
+            ws.send_json({"type": "text_message", "text": "Faqat hisobla, 2 + 3 nechchi?"})
+            self.read_response(ws)
+            self.assertIn("Robotlar haqida", str(histories[-1]))
+            self.assertNotIn("ALFA731", str(histories[-1]))
+            self.assertIn("2 + 3", histories[-1][-1]["content"])
+
     def test_patient_change_and_departure_clear_previous_llm_history(self):
         histories=[]
         class RecordingChat(OfflineChat):
@@ -465,6 +489,9 @@ class PatientCheckInTests(unittest.TestCase):
             ws.send_json({"type": "text_message", "text": "ha"})
             text, events = self.read_response(ws)
             self.assertIn("ro'yxatdan o'tdingiz", text)
+            self.assertEqual(text.count("Xarilov Jamshid"), 1)
+            self.assertNotIn("navbat", text.lower())
+            self.assertEqual(text.count("?"), 1)
             registered = next(event for event in events if event["type"] == "patient_registered")
             person = registered["person"]
             self.assertEqual(registered["queue"]["person_id"], person["person_id"])
@@ -486,9 +513,15 @@ class PatientCheckInTests(unittest.TestCase):
         with self.client.websocket_connect("/ws/chat") as ws:
             ws.send_json({"type": "set_settings", "live_mode": True})
             ws.send_json({"type": "face_identity", "person": result["person"]})
-            text, _ = self.read_response(ws)
-            self.assertIn("Xarilov Jamshid", text)
-            self.assertIn("navbat raqamingiz", text)
+            text, events = self.read_response(ws)
+            self.assertEqual(text, "Assalomu alaykum, Xarilov Jamshid! O‘zingizni qanday his qilyapsiz?")
+            ticket = next(e["queue"] for e in events if e["type"] == "queue_updated")
+            self.assertEqual(ticket["person_id"], person["person_id"])
+            ws.send_json({"type":"text_message", "text":"Navbatim nechanchi?"})
+            answer, _ = self.read_response(ws)
+            self.assertIn(f"navbat raqamingiz: {ticket['queue_number']}", answer)
+            self.assertIn(ticket["room"], answer)
+            self.assertIn(ticket["estimated_wait_text"], answer)
             self.assertNotIn("ism va familiyangizni", text)
             ws.send_json({"type": "face_identity", "person": result["person"]})
             ws.send_json({"type": "text_message", "text": "salom"})
