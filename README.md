@@ -1,6 +1,8 @@
 # UzMAX — Hospital Assistant Robot
 
-**[Do‘ppi: oq bezaklarni alohida yopishtirish uchun STL to‘plami](cad/doppi-glue/README_UZ.md)**
+**[Do‘ppi: bitta butun oq detal va unga mos qora asos — STL](cad/doppi-one-piece/README_UZ.md)**
+
+[Avvalgi 128 bo‘lakli do‘ppi STL to‘plami](cad/doppi-glue/README_UZ.md)
 
 ## Raspberry Pi 5 — Yandex STT/TTS + OpenRouter
 

@@ -1,5 +1,12 @@
 # RoboMed changes
 
+## v2026.12.21.3 — 2026-12-21
+
+- Added a new doppi variant with exactly one physically connected white ornament and one matching black base. Fine visible joining lines, an upper border and four side ribs connect the motifs; a 3 mm rear relief helps installation. Previous 128-piece kit is preserved.
+- White depth is 1.2 mm with 0.15 mm side clearance and 0.20 mm glue space. Kept the 144 × 167 × 54.079 mm cap exterior and thermal opening; the head source file is unchanged.
+- Smooth interpolated unit normals prevent folded cutter surfaces at the rounded corners. Added independent checks of exported STL connectivity, watertightness, zero white/black overlap, rear relief, sensor rim, print orientations and 3MF units.
+- Included print-oriented white/black STLs, assembly 3MF, single-piece fit coupons, preview renders, source/build scripts and Uzbek assembly instructions. Actual printing, flexibility and glue fit remain unverified; dry-fit before gluing.
+
 ## v2026.12.21.2 — 2026-12-21
 
 - Added a printable doppi glue kit based on the latest 144 × 167 × 54.079 mm cap: one connected black base with blind grooves and 128 separate white inlays, retaining the existing visible ornament and flush finish.
