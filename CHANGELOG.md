@@ -1,5 +1,12 @@
 # RoboMed changes
 
+## v2026.12.21.5 — 2026-12-21
+
+- Removed the marked long top-to-side connectors and their black-base grooves. Kept the top ornament as one 125.9 × 148.9 × 0.6 mm flat piece; supplied four separate flat side bands instead of a connected unfolding net.
+- Added two clearly labeled black-base alternatives: top ornament only with plain sides, or top plus side-band pockets. Both retain the original cap exterior and sensor opening.
+- Shortened only the lowest front/back stripe ends for corner clearance while keeping each band connected. Supplied an optional 143.3 × 219.7 mm plate with five distinct white parts.
+- Validated exported STL connectivity/flatness, no white/black or white/white overlap in the formed reference, removal of all six former connector grooves, plain sides on the top-only cap and unchanged head checksum. Rendered both assemblies and the separate white pieces. Physical printing and side-band forming remain unverified.
+
 ## v2026.12.21.4 — 2026-12-21
 
 - Added the requested genuinely flat white ornament net: one connected solid, 210.4 × 225.8 × 0.6 mm, lying at Z=0..0.6 mm. The previous curved one-piece cage is preserved separately.

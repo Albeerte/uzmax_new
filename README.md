@@ -1,6 +1,8 @@
 # UzMAX — Hospital Assistant Robot
 
-**[Do‘ppi: stolga tekis yotadigan bitta oq yoyilma — STL](cad/doppi-flat/README_UZ.md)**
+**[Do‘ppi: uzun bog‘ichlarsiz ustki bezak va mos qora asoslar — STL](cad/doppi-no-bridges/README_UZ.md)**
+
+[Oldingi bitta yassi oq yoyilma — STL](cad/doppi-flat/README_UZ.md)
 
 [Do‘ppiga mos egri shakldagi bitta oq karkas — STL](cad/doppi-one-piece/README_UZ.md)
 
