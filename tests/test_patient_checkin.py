@@ -151,6 +151,56 @@ class PatientCheckInTests(unittest.TestCase):
         self.assertEqual(created, ['test-old-key','test-new-key','test-router-key'])
         self.assertTrue(any(message.get('content')=='Birinchi javob.' for message in histories[-1]))
 
+    def test_patient_change_and_departure_clear_previous_llm_history(self):
+        histories=[]
+        class RecordingChat(OfflineChat):
+            async def get_response_stream(self,messages,**kwargs):
+                histories.append([dict(message) for message in messages])
+                yield 'Tushundim.'
+        other=self.store.register([0.0,1.0,0.0],'Boshqa','Bemor')
+        with patch.object(server,'OpenAIClient',RecordingChat), self.client.websocket_connect('/ws/chat') as ws:
+            ws.send_json({'type':'set_settings','live_mode':True})
+            ws.send_json({'type':'face_identity','person':self.person})
+            self.read_response(ws)
+            ws.send_json({'type':'text_message','text':'Maxsus belgi ALFA731 ni esda tuting.'})
+            self.read_response(ws)
+            ws.send_json({'type':'face_identity','person':self.person})
+            ws.send_json({'type':'text_message','text':'Shu belgini qaytaring.'})
+            self.read_response(ws)
+            self.assertIn('ALFA731',str(histories[-1]))
+            ws.send_json({'type':'face_identity','person':other})
+            self.read_response(ws)
+            ws.send_json({'type':'text_message','text':'Menga bir hikoya ayting.'})
+            self.read_response(ws)
+            self.assertNotIn('ALFA731',str(histories[-1]))
+            self.assertNotIn('Xarilov',str(histories[-1]))
+            ws.send_json({'type':'text_message','text':'Maxsus belgi BETA942 ni esda tuting.'})
+            self.read_response(ws)
+            ws.send_json({'type':'person_left'})
+            ws.send_json({'type':'text_message','text':'Bir ertak ayting.'})
+            self.read_response(ws)
+            self.assertNotIn('BETA942',str(histories[-1]))
+            self.assertNotIn('Boshqa Bemor',str(histories[-1]))
+
+    def test_spoken_new_patient_request_starts_a_separate_registration(self):
+        for text in ('Boshqa bemorni ro‘yxatdan o‘tkazmoqchiman.',
+                     'Iltimos, yangi bemorni ro‘yxatdan o‘tkaz.',
+                     'Register another patient', 'Start a new patient'):
+            self.assertTrue(server.is_new_patient_request(text),text)
+        for text in ('Yangi bemor qayerda ro‘yxatdan o‘tadi?',
+                     'Boshqa bemorning navbatini ayting', 'meni ro‘yxatga ol'):
+            self.assertFalse(server.is_new_patient_request(text),text)
+        with self.client.websocket_connect('/ws/chat') as ws:
+            ws.send_json({'type':'set_settings','live_mode':True})
+            ws.send_json({'type':'face_identity','person':self.person})
+            self.read_response(ws)
+            ws.send_json({'type':'text_message','text':'Boshqa bemorni ro‘yxatdan o‘tkazmoqchiman.'})
+            reply,events=self.read_response(ws)
+            self.assertIn('ism va familiyangizni',reply)
+            self.assertTrue(any(event['type']=='registration_started' for event in events))
+            self.assertNotIn('Xarilov',reply)
+        self.assertEqual(len(server.load_doctor_queue()),1)
+
     def test_deepseek_auth_and_balance_errors_are_visible_without_exposing_provider_details(self):
         for status, keyword in ((401,'kalit'), (402,'balans')):
             with self.subTest(status=status):
@@ -198,7 +248,7 @@ class PatientCheckInTests(unittest.TestCase):
             second, events=self.read_response(ws)
         self.assertIn('14 kun',second)
         self.assertNotIn('qachondan',second.lower())
-        self.assertIn('kuchayaptimi',second.lower())
+        self.assertIn('boshqa alomatlar ham bormi?',second.lower())
         self.assertNotIn('navbatiga yozilishni',second.lower())
         self.assertTrue(spoken.called)
         self.assertTrue(all('qachondan' not in call.args[0].lower() for call in spoken.call_args_list))

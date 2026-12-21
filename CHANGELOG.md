@@ -1,5 +1,14 @@
 # RoboMed changes
 
+## v2026.12.21.1 — 2026-12-21
+
+- Switched the example cloud profile to Yandex streaming STT and Yandex `yulduz` TTS (`friendly`) with OpenRouter; saved private configuration selects the same providers. Provider choices remain editable. Added RPi setup and validation instructions.
+- Queue offers expire after the next answer. Refusals, topic changes and questions about how to join cannot become booking consent; explicit current consent still books once.
+- Clear LLM history, hospital state and active speech when the patient changes or leaves. Repeated frames for the same patient preserve their conversation. Added spoken new-patient command variants without interpreting general registration questions as commands.
+- Advance short headache follow-up answers and ask one symptom question at a time. Preserve onset, medicine clarification, emergency precedence, route/contact separation and existing recognized-patient check-in behavior.
+- All 151 Python and 12 JavaScript tests passed. The provider Settings UI passed at 1280 × 800 with no outer scroll (hardware/settings writes mocked).
+- Real Yandex STT → OpenRouter → Yandex TTS returned live partials and audio, seven follow-up chat turns returned audio without provider errors, and interrupt/new-turn playback data contained no cancelled response chunks. Physical microphone/speaker/camera and RPi hardware were not part of these Windows API tests.
+
 ## v2026.12.19.10 — 2026-12-19
 
 - Added the reported headache/medicine transcript as a regression scenario. A general “which medicine?” question keeps the headache context instead of switching to the generic registry message.

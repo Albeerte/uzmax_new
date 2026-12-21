@@ -2103,10 +2103,17 @@ def patient_wants_queue(text: str) -> bool:
 
 
 def is_new_patient_request(text: str) -> bool:
-    return clean_patient_text(text) in {
+    q=clean_patient_text(text)
+    if q in {
         "yangi bemor", "boshqa bemor", "yangi bemorni ro'yxatdan o'tkaz",
         "yangi bemorni royxatdan otkaz", "new patient", "start new patient", "новый пациент",
-    }
+    }:
+        return True
+    q=q.replace("'",'')
+    return bool(re.fullmatch(
+        r'(?:iltimos )?(?:yangi|boshqa) bemorni royxatdan otkaz(?:moqchiman|ing|aylik|amiz)?'
+        r'|(?:please )?(?:register (?:another|a new) patient|start (?:a )?new patient)'
+        r'|(?:пожалуйста )?зарегистрируйте нового пациента',q))
 
 
 def add_patient_to_doctor_queue(current_person: dict | None, doctor: dict, *, auto_check_in: bool = False) -> dict:
@@ -5091,17 +5098,19 @@ async def websocket_endpoint(websocket: WebSocket):
                     )
 
                 elif msg_type in {"person_left", "cancel_registration"}:
+                    force_cancel_response()
+                    stop_stt()
                     if getattr(llm, "brain", None):
                         llm.brain.new_session()
                     current_person = None
                     hospital_context.clear()
                     pending_registration = None
+                    messages[:] = [{"role":"system","content":build_system_prompt(None, False, current_lang)}]
                     registered_sample_paths.clear()
+                    await websocket.send_json({"type":"interrupt"})
                     if manual_registration_id:
-                        force_cancel_response()
                         manual_registration_id = None
                         last_auto_greet_key = None
-                        await websocket.send_json({"type": "interrupt"})
                         await websocket.send_json({"type": "registration_cancelled"})
 
                 elif msg_type == "face_identity":
@@ -5163,7 +5172,14 @@ async def websocket_endpoint(websocket: WebSocket):
 
                     identity_changed = previous_person_id != (current_person or {}).get("person_id")
                     if identity_changed:
+                        force_cancel_response()
+                        stop_stt()
                         hospital_context.clear()
+                        if getattr(llm, "brain", None):
+                            llm.brain.new_session()
+                        messages[:] = [{"role":"system","content":build_system_prompt(
+                            current_person, bool(pending_registration), current_lang)}]
+                        await websocket.send_json({"type":"interrupt"})
                     if not is_responding or identity_changed:
                         if current_person:
                             greeting = (

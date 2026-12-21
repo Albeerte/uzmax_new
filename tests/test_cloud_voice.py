@@ -16,6 +16,22 @@ sys.path.insert(0, str(ROOT / "uzmax_server"))
 
 
 class CloudLaunchTests(unittest.TestCase):
+    def test_example_profile_selects_yandex_speech_and_only_requires_selected_keys(self):
+        module=self.launcher()
+        with tempfile.TemporaryDirectory() as folder:
+            root=Path(folder)
+            settings=root/'uzmax_server/.env'; settings.parent.mkdir()
+            settings.write_bytes((ROOT/'deploy/cloud/cloud.example.env').read_bytes())
+            with patch.dict(os.environ,{},clear=True):
+                env=module.build_environment(root)
+            self.assertEqual(env['STT_PROVIDER'],'yandex_stream')
+            self.assertEqual(env['TTS_PROVIDER'],'yandex')
+            self.assertEqual(env['LLM_PROVIDER'],'openrouter')
+            env.update(YANDEX_API_KEY='test-yandex',OPENROUTER_API_KEY='test-router')
+            self.assertEqual(module.missing_keys(env),[])
+            env.pop('YANDEX_API_KEY')
+            self.assertEqual(module.missing_keys(env),['YANDEX_API_KEY'])
+
     def launcher(self):
         spec = importlib.util.spec_from_file_location("cloud_launch", ROOT / "deploy/cloud/run.py")
         module = importlib.util.module_from_spec(spec)

@@ -1,6 +1,8 @@
 # UzMAX — Hospital Assistant Robot
 
-## Raspberry Pi 5 — UzVoice/Fotima + OpenRouter yoki DeepSeek API
+## Raspberry Pi 5 — Yandex STT/TTS + OpenRouter
+
+**[Yandex ovozi + OpenRouter: sozlash, RPi buyruqlari va suhbat sinovlari](docs/YANDEX_OPENROUTER_CHAT_UZ.md)**
 
 **[API rejimini o‘rnatish va kalitlarni sozlash](docs/RPI5_CLOUD_UZ.md)**
 

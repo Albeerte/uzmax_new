@@ -329,6 +329,7 @@ class HospitalKnowledge:
         offer_queue=not onset_needed and bool(state.get('followup_asked'))
         context['doctor_id']=doctor['id']
         context['offered_queue']=offer_queue
+        context['awaiting_headache_symptoms']=not onset_needed and not offer_queue
         location={
             'uz-UZ':f'Dastlabki ko‘rik uchun '+(f'{doctor["specialty"]}: ' if doctor['id']!=1 else '')+f'{doctor["name"]}, {doctor["floor"]}-qavat, {doctor["room"]}.',
             'en-US':f'For an assessment, see {doctor["name"]}, floor {doctor["floor"]}, room {doctor["room"]}.',
@@ -356,9 +357,9 @@ class HospitalKnowledge:
                 'en-US':'Would you like to join the queue?',
                 'ru-RU':'Записать вас в очередь?',
             } if offer_queue else {
-                'uz-UZ':'Og‘riq kuchayaptimi yoki boshqa alomatlar ham bormi?',
-                'en-US':'Is the pain getting worse, or do you have other symptoms?',
-                'ru-RU':'Боль усиливается или есть другие симптомы?',
+                'uz-UZ':'Boshqa alomatlar ham bormi?',
+                'en-US':'Do you have other symptoms?',
+                'ru-RU':'Есть ли другие симптомы?',
             })[lang]
             if known:
                 care=care[0].upper()+care[1:]
@@ -376,6 +377,12 @@ class HospitalKnowledge:
         prefix={'uz-UZ':'Namunaviy shifoxonada: ','en-US':'In the demo hospital: ','ru-RU':'В демонстрационной больнице: '}[lang] if self.config['is_demo'] else ''
         def result(intent,reply,**extra):
             return dict(intent=intent,reply=reply,is_demo=self.config['is_demo'],sources=[],**extra)
+        # A short yes/no answers the immediately preceding queue offer only.
+        # Consume it even when this turn asks about an unrelated subject.
+        queue_offered=bool(context.pop('offered_queue',False))
+        symptom_question=bool(context.pop('awaiting_headache_symptoms',False))
+        short_answer=re.sub(r'[^\w\s]',' ',q)
+        short_answer=re.sub(r'\s+',' ',short_answer).strip()
         if self.emergency(q) or (context.get('headache') and self.emergency('boshim ogriyapti '+q)):
             card=next((card for card in self.medical['first_aid'] if card['emergency'] and has(q,card['keywords'])),None)
             reply={'uz-UZ':'Navbat kutmang. Darhol yoningizdagi xodimni chaqiring yoki 103 ga qo‘ng‘iroq qiling.',
@@ -385,6 +392,16 @@ class HospitalKnowledge:
             answer=result('emergency',reply,first_aid=card)
             answer['sources']=self.sources(card['source_ids'] if card else ['headache','uz_103'])
             return answer
+        refused=(queue_offered and short_answer in ('yoq','yoq rahmat','kerak emas','no','no thanks','нет')) or has(q,(
+            'yozmang','yozma','yozilishni xohlamay','navbat kerak emas','navbatga qoshmang','navbatga olmang',
+            'dont book','do not book','dont want to join','do not want to join',
+            'do not put me in','не записывай','не хочу запис'))
+        if refused:
+            return result('booking_declined',{
+                'uz-UZ':'Tushunarli, yangi navbatga yozmayman. Mavjud navbat o‘zgarmaydi. Yana qanday yordam beray?',
+                'en-US':'Understood, I will not make a new booking. Any existing queue entry is unchanged. How else can I help?',
+                'ru-RU':'Хорошо, новую запись не создаю. Существующая очередь не меняется. Чем ещё помочь?',
+            }[lang])
         medicine=next((item for item in self.medical['medicines'] if any(
             re.search(r'(?<!\w)'+re.escape(clean(alias))+r'(?:ni|ning|ga|dan|lar)?(?!\w)',q) for alias in item['aliases'])),None)
         headache_query=has(q,('boshim og','bosh og','headache','головная боль')) or bool(
@@ -489,12 +506,37 @@ class HospitalKnowledge:
         queue_question=has(q,('navbat','qabulga','queue','очеред')) and has(q,('qancha','nechanchi','kut','nomer','raqam','how long','position','сколько'))
         if queue_question:
             return result('queue_status','Faol navbatingiz va taxminiy kutish vaqtini tekshiraman.',doctor=doctor)
+        booking_info=has(q,('qanday yozil','qayerda yozil','qayerdan yozil','qanday navbat ol',
+                           'how can i join','how do i join','how to join','how do i book','how can i book','как записаться'))
+        if booking_info:
+            return result('booking_info',{
+                'uz-UZ':'Navbat olish uchun avval ism-familiyangiz bilan ro‘yxatdan o‘ting. Keyin shifokorni aytib, “navbatga yozing” deb so‘rang. Bu savolning o‘zi navbatni o‘zgartirmaydi.',
+                'en-US':'Register with your full name, then name the doctor and ask to join the queue. Asking how to book does not change your queue entry.',
+                'ru-RU':'Сначала зарегистрируйтесь по имени и фамилии, затем назовите врача и попросите записать в очередь. Вопрос о порядке записи очередь не меняет.',
+            }[lang],doctor=doctor)
         booking=has(q,('yozing','yozib','yozil','navbatga ol','navbatga qosh','royxatga ol','qabul qiling','book me','join queue','запишите','записаться'))
-        if context.get('offered_queue') and q in ('ha','mayli','albatta','ha albatta','yozing','yes','да'):
+        if queue_offered and short_answer in ('ha','xa','mayli','albatta','ha albatta','yozing','yes','да'):
             booking=True
         if booking:
             context['doctor_id']=doctor['id']
             return result('booking_request','',doctor=doctor,route=self.route(doctor['id'],lang=lang),action='book')
+        negative_symptoms=short_answer in ('yoq','yoq boshqa alomat yoq','boshqa alomat yoq','no','no other symptoms','нет','других симптомов нет')
+        positive_symptoms=short_answer in ('ha','ha bor','yes','да','есть')
+        if symptom_question and context.get('headache') and (negative_symptoms or positive_symptoms):
+            context['headache']['other_symptoms_reported']=positive_symptoms
+            context['offered_queue']=negative_symptoms
+            reply=({
+                'uz-UZ':'Tushundim. Shifokor ko‘rigini tavsiya qilaman. Qabul navbatiga yozilishni xohlaysizmi?',
+                'en-US':'Understood. I recommend a medical assessment. Would you like to join the queue?',
+                'ru-RU':'Понятно. Рекомендую осмотр врача. Записать вас в очередь?',
+            } if negative_symptoms else {
+                'uz-UZ':'Qanday qo‘shimcha alomatlar bor?',
+                'en-US':'What other symptoms do you have?',
+                'ru-RU':'Какие ещё симптомы есть?',
+            })[lang]
+            answer=result('symptom_followup',reply,doctor=doctor)
+            answer['sources']=self.sources(['headache','uz_103'])
+            return answer
         doctor_question=has(q,('doktor','shifokor','terapevt','qabul','doctor','physician','врач'))
         duration_reply=(context.get('headache') and not first_aid and
                         (reported_duration(q,lang) or reported_onset(q)) and not self.choose_doctor(q,{},fallback=False))

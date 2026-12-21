@@ -44,6 +44,41 @@ class HospitalKnowledgeTests(unittest.TestCase):
         self.assertNotEqual(result.get('action'),'book')
         self.assertNotRegex(result['reply'],r'\+998\s*\d')
 
+    def test_queue_offer_accepts_only_the_next_answer_and_respects_refusal(self):
+        for refusal in ("yo'q", "yoq navbatga yozmang", "navbatga yozilishni xohlamayman",
+                        "navbatga qo'shmang", "navbatga olmang", "I don't want to join queue",
+                        "do not book me", "не записывайте меня"):
+            with self.subTest(refusal=refusal):
+                context={}
+                self.kb.respond('terapevtga bormoqchiman',context)
+                answer=self.kb.respond(refusal,context)
+                self.assertIsNotNone(answer)
+                self.assertEqual(answer['intent'],'booking_declined')
+                self.assertNotEqual(answer.get('action'),'book')
+                self.assertFalse(context.get('offered_queue'))
+                later=self.kb.respond('ha',context)
+                self.assertNotEqual((later or {}).get('action'),'book')
+        context={}
+        self.kb.respond('terapevtga bormoqchiman',context)
+        self.kb.respond('dori haqida savolim bor',context)
+        answer=self.kb.respond('ha',context)
+        self.assertNotEqual((answer or {}).get('action'),'book')
+        self.kb.respond('terapevtga bormoqchiman',context)
+        answer=self.kb.respond('Ha, albatta!',context)
+        self.assertEqual(answer.get('action'),'book')
+        self.assertEqual(answer['doctor']['id'],5)
+
+    def test_how_to_join_queue_is_information_not_booking_consent(self):
+        for text in ('terapevtga navbatga qanday yozilaman?', 'How can I join queue?',
+                     'Как записаться к врачу?'):
+            with self.subTest(text=text):
+                context={}
+                self.kb.respond('terapevtga bormoqchiman',context)
+                answer=self.kb.respond(text,context)
+                self.assertEqual(answer['intent'],'booking_info')
+                self.assertNotEqual(answer.get('action'),'book')
+                self.assertNotEqual((self.kb.respond('ha',context) or {}).get('action'),'book')
+
     def test_headache_duration_answer_advances_instead_of_repeating_onset_question(self):
         first=self.kb.respond("Salam, boshim og'riyapti, naqil-ey.",self.context)
         self.assertIn('qachondan',first['reply'].lower())
@@ -55,6 +90,28 @@ class HospitalKnowledgeTests(unittest.TestCase):
         self.assertNotEqual(second.get('action'),'book')
         self.assertNotRegex(second['reply'],r'\d+\s*(mg|tabletka)')
         self.assertTrue(second['sources'])
+
+    def test_headache_symptom_answer_moves_to_queue_offer_without_repeating_questions(self):
+        self.kb.respond('boshim ogriyapti',self.context)
+        self.kb.respond('ertalabdan',self.context)
+        answer=self.kb.respond("yo'q, boshqa alomat yo'q",self.context)
+        self.assertIsNotNone(answer)
+        self.assertEqual(answer['intent'],'symptom_followup')
+        self.assertNotIn('qachondan',answer['reply'].lower())
+        self.assertNotIn('alomatlar ham bormi',answer['reply'].lower())
+        self.assertIn('navbat',answer['reply'].lower())
+        self.assertNotEqual(answer.get('action'),'book')
+        self.assertTrue(answer['sources'])
+        answer=self.kb.respond('ha',self.context)
+        self.assertEqual(answer.get('action'),'book')
+        self.assertEqual(answer['doctor']['id'],5)
+        context={}
+        self.kb.respond('boshim ogriyapti',context)
+        self.kb.respond('ertalabdan',context)
+        answer=self.kb.respond('ha',context)
+        self.assertIn('Qanday',answer['reply'])
+        self.assertNotEqual(answer.get('action'),'book')
+        self.assertFalse(context.get('offered_queue'))
 
     def test_headache_medication_question_keeps_complaint_instead_of_generic_registry_reply(self):
         answer=self.kb.respond("Meni boshim og'riyapti, nima qilsam bo'ladi, qanday dori ichay.",self.context)
