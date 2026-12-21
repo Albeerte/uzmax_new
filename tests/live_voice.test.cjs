@@ -47,3 +47,27 @@ test('a breath after a long phrase does not split the request', () => {
   assert.ok(!gate.frame(.06, 80, 99, false).start);
   assert.ok(gate.frame(0, 960, 100, false).end);
 });
+
+test('motor hum and loud hiss do not start a turn; nearer speech wins over sustained noise', () => {
+  const gate = new VoiceGate();
+  const hum = Int16Array.from({length:640}, (_,i) => 1200 * Math.sin(i * Math.PI / 20));
+  const hiss = Int16Array.from({length:640}, (_,i) => (i % 2 ? 900 : -900));
+  const voice = Int16Array.from({length:640}, (_,i) => 3900 * Math.sin(i * .07) + 2300 * Math.sin(i * .16));
+  for (const x of [hum,hiss]) {
+    for (let i=0; i<50; i++) assert.equal(gate.frame(.024,40,x.buffer,false),null);
+  }
+  assert.equal(gate.frame(.03,40,voice.buffer,false),null);
+  assert.equal(gate.frame(.08,40,voice.buffer,false),null);
+  assert.ok(gate.frame(.08,40,voice.buffer,false).start);
+  let result;
+  for (let i=0; i<18; i++) result=gate.frame(.024,40,hum.buffer,false);
+  assert.ok(result.end && result.noisy);
+});
+
+test('a softer background voice cannot immediately restart a completed turn', () => {
+  const gate = new VoiceGate();
+  gate.frame(.09, 80, 1, false);
+  assert.ok(gate.frame(0,720,2,false).end);
+  for (let i=0; i<10; ++i) assert.equal(gate.frame(.016,40,i,false),null);
+  assert.ok(gate.frame(.065,90,10,false).start);
+});

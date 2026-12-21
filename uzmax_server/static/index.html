@@ -6,7 +6,7 @@
   <title>RoboMed — Medical + Robot Control</title>
   <link rel="stylesheet" href="/static/hospital.css?v=1">
   <script src="/static/hospital.js?v=1" defer></script>
-  <script src="/static/voice-gate.js?v=1"></script>
+  <script src="/static/voice-gate.js?v=4"></script>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🤖</text></svg>">
 
   <style>
@@ -855,6 +855,11 @@
         </div>
 
         <!-- Volume bar -->
+        <label style="display:flex;align-items:center;gap:6px;padding:0 16px 8px;font-size:.76rem">
+          <input id="gemini-focus" type="checkbox" checked>
+          Shovqinda Gemini
+          <span id="focus-status" role="status" style="margin-left:auto;color:var(--muted)">Yaqin ovoz</span>
+        </label>
         <div style="padding:0 16px 14px;">
           <div id="vol-wrap" style="height:5px;border-radius:999px;background:var(--border);overflow:hidden;opacity:.35;transition:opacity .2s;">
             <div id="vol-bar" style="height:100%;width:0;background:linear-gradient(90deg,#34d399,#0284c7);border-radius:999px;transition:width .07s;"></div>
@@ -2477,6 +2482,12 @@ function wsInit() {
       case 'stt_partial':
         setSttPreview(m.text, 'partial');
         break;
+      case 'voice_focus':
+        document.getElementById('focus-status').textContent = {
+          checking:'Gemini tinglayapti…', foreground:'Gemini · yaqin ovoz',
+          unclear:'Ovozlar aralashdi', background:'Fon ovozi', fallback:'Asosiy STT'
+        }[m.status] || 'Yaqin ovoz';
+        break;
       case 'stt_ready':
         if (document.getElementById('stt-source')) document.getElementById('stt-source').textContent = m.provider === 'uzvoice' ? '· UzVoice' : m.provider ? '· ' + m.provider : '';
         setSttPreview('Tinglanyapti...', 'listening');
@@ -2488,7 +2499,7 @@ function wsInit() {
         break;
       case 'stt_empty':
         awaitingTranscript = false;
-        setSttPreview('Nutq aniqlanmadi. Qayta gapiring.', 'empty');
+        setSttPreview(m.message || 'Nutq aniqlanmadi. Qayta gapiring.', 'empty');
         micState('idle');
         pendingAutoListen = !!liveMode;
         maybeAutoListen();
@@ -2553,6 +2564,8 @@ function wsInit() {
         cancelPlayback();
         if (m.reset_input) {
           voiceGate.reset();
+          voiceGate.nearLevel = 0;
+          document.getElementById('focus-status').textContent = 'Yaqin ovoz';
           awaitingTranscript = false;
           setSttPreview('', 'idle');
         }
@@ -2817,7 +2830,7 @@ async function startRec() {
     await ensureCtx();
     if (revision !== micRevision) return;
     const stream = await navigator.mediaDevices.getUserMedia({
-      audio: {echoCancellation:true, noiseSuppression:true, autoGainControl:true}
+      audio: {echoCancellation:true, noiseSuppression:true, autoGainControl:false, channelCount:1}
     });
     if (revision !== micRevision || ws?.readyState !== WebSocket.OPEN) {
       stream.getTracks().forEach(track => track.stop());
@@ -2825,11 +2838,18 @@ async function startRec() {
     }
     mediaStream = stream;
     voiceGate.reset();
+    voiceGate.floor = .005;
+    voiceGate.nearLevel = 0;
     micSource = audioCtx.createMediaStreamSource(stream);
     micMuteGain = audioCtx.createGain();
     micMuteGain.gain.value = 0;
     processor = audioCtx.createScriptProcessor(2048,1,1);
-    micSource.connect(processor);
+    const high = audioCtx.createBiquadFilter(), low = audioCtx.createBiquadFilter();
+    high.type = 'highpass';
+    high.frequency.value = 120;
+    low.type = 'lowpass';
+    low.frequency.value = 5500;
+    micSource.connect(high).connect(low).connect(processor);
     processor.connect(micMuteGain);
     micMuteGain.connect(audioCtx.destination);
     isListening = true;
@@ -2874,16 +2894,17 @@ function processMicFrame(samples) {
     if (isAgentSpeaking) cancelPlayback();
     micState('listening');
     setSttPreview('Tinglanyapti...', 'listening');
-    ws.send(JSON.stringify({type:'start_speech'}));
+    document.getElementById('focus-status').textContent = 'Yaqin ovoz';
+    ws.send(JSON.stringify({type:'start_speech', focus:document.getElementById('gemini-focus').checked}));
   }
   for (const frame of turn.frames) ws.send(frame);
-  if (turn.end) endVoiceTurn();
+  if (turn.end) endVoiceTurn(turn.noisy);
 }
 
-function endVoiceTurn() {
+function endVoiceTurn(noisy = voiceGate.noisy) {
   voiceGate.reset();
   awaitingTranscript = true;
-  ws.send(JSON.stringify({type:'end_speech'}));
+  ws.send(JSON.stringify({type:'end_speech', noisy, focus:document.getElementById('gemini-focus').checked}));
   if (!liveMode) releaseMic();
   micState('processing');
 }

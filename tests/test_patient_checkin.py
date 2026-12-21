@@ -482,6 +482,72 @@ class PatientCheckInTests(unittest.TestCase):
                              'nevrologga boradigan yolni ayting')
             self.assertIn('305-xona',reply)
 
+    def test_noisy_voice_focus_does_not_book_from_background_or_change_the_patient(self):
+        class Session:
+            transcript = "terapevtga navbatga yozing"
+            def __init__(self, *args): pass
+            def start(self): pass
+            def feed(self, pcm): pass
+            async def finish(self): return self.transcript
+
+        def turn(ws, enabled=True):
+            ws.send_json({"type": "start_speech", "focus": enabled})
+            ws.send_bytes(bytes(16000))
+            ws.send_json({"type": "end_speech", "focus": enabled, "noisy": True})
+            events = []
+            while True:
+                event = ws.receive_json()
+                events.append(event)
+                if event["type"] == "ready_to_listen":
+                    return events
+
+        with patch.dict(os.environ, {"LLM_PROVIDER":"openrouter", "OPENROUTER_API_KEY":"test-key",
+                                    "STT_PROVIDER":"yandex_stream", "ROBOMED_GEMINI_FOCUS":"1"}), \
+                patch.object(server, "SttStreamingSession", Session), \
+                patch.object(server.voice_focus, "transcribe") as focus, \
+                self.client.websocket_connect("/ws/chat") as ws:
+            ws.send_json({"type":"set_settings","live_mode":True})
+            ws.send_json({"type":"face_identity","person":self.person})
+            self.read_response(ws)
+            initial = server.load_doctor_queue()
+            for result in [("background", ""), ("foreground", "ha"), None, ("unclear", "")]:
+                focus.return_value = result
+                events = turn(ws)
+                self.assertFalse(any(e["type"] in {"queue_updated", "stt_final"} for e in events))
+                self.assertEqual(server.load_doctor_queue(), initial)
+            Session.transcript = "xonada issiq nevrologga boradigan yolni ayting"
+            focus.return_value = ("foreground", "nevrologga boradigan yolni ayting")
+            events = turn(ws)
+            self.assertEqual(next(e["text"] for e in events if e["type"] == "stt_final"), focus.return_value[1])
+            self.assertIn("305-xona", next(e["text"] for e in events if e["type"] == "llm_done"))
+            Session.transcript = "odam hushsiz nafas olmayapti"
+            self.assertIn("103", next(e["text"] for e in turn(ws) if e["type"] == "llm_done"))
+            Session.transcript = "nevrologga boradigan yolni ayting"
+            turn(ws, False)
+            self.assertEqual(focus.await_count, 5)
+
+    def test_focus_buffers_are_bounded_and_reset_between_turns(self):
+        clip = server.voice_focus.FocusTurn()
+        clip.clear(True)
+        clip.feed(bytes(16000))
+        self.assertIsNone(clip.take(False))
+        clip.clear(True)
+        padded = bytes(12800) + b"\xc8\x00" * 16000 + bytes(24000)
+        clip.feed(padded)
+        self.assertEqual(clip.take(False), padded)
+        clip.clear(True)
+        clip.feed(bytes(server.voice_focus.MAX_BYTES + 2))
+        self.assertIsNone(clip.take(True))
+        clip.clear(True)
+        clip.feed(bytes(16000))
+        self.assertEqual(len(clip.take(True)), 16000)
+        self.assertIsNone(clip.take(True))
+        self.assertEqual(server.voice_focus.resolve("salom", None), ("fallback", "salom"))
+        self.assertEqual(server.voice_focus.resolve("101-xona qayerda", ("foreground", "102-xona qayerda")),
+                         ("unclear", ""))
+        self.assertEqual(server.voice_focus.resolve("salom men 2 marta keldim", ("foreground", "Men ikki marta keldim")),
+                         ("foreground", "Men ikki marta keldim"))
+
     def test_registration_handoff_stale_frame_and_returning_face(self):
         image = np.random.default_rng(7).integers(0, 255, (160, 160, 3), dtype=np.uint8)
         snapshot = server.REGISTER_FACES_DIR / "pending_test.jpg"

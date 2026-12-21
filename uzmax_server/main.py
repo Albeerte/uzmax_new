@@ -87,6 +87,7 @@ from agent.face_store import FaceVectorStore
 from agent.hand_serial import HandLink
 from agent.hospital_knowledge import HospitalKnowledge
 from agent.contextual_rag import ContextualRag
+from agent import voice_focus
 from agent.medicine_registry import MedicineRegistry
 from agent.uzvoice_stt import UzVoiceRecognizer, UzVoiceSttSession
 from agent.uzvoice_tts import UzVoiceSynthesizer, UzVoiceTtsSession
@@ -4451,6 +4452,13 @@ async def websocket_endpoint(websocket: WebSocket):
 
     stt_session      = None
     partial_stt_task = None
+    focus_turn = voice_focus.FocusTurn()
+
+    def focus_key():
+        if (OFFLINE_MODE or LOCAL_VOICE_MODE or os.getenv("LLM_PROVIDER", "").lower() != "openrouter"
+                or os.getenv("ROBOMED_GEMINI_FOCUS", "1").lower() in {"0", "false", "off"}):
+            return None
+        return configured_secret(os.getenv("OPENROUTER_API_KEY"))
 
     live_mode     = False
     allow_interrupt = False
@@ -4471,6 +4479,7 @@ async def websocket_endpoint(websocket: WebSocket):
 
     def start_stt():
         nonlocal stt_session, partial_stt_task, recognizer
+        focus_turn.clear()
         if stt_session:
             try:
                 if hasattr(stt_session, "cancel"):
@@ -4520,6 +4529,7 @@ async def websocket_endpoint(websocket: WebSocket):
 
     def stop_stt():
         nonlocal stt_session, partial_stt_task
+        focus_turn.clear()
         if stt_session:
             try:
                 if hasattr(stt_session, "cancel"):
@@ -5064,6 +5074,7 @@ async def websocket_endpoint(websocket: WebSocket):
                     start_stt()
                     await websocket.send_json({"type": "stt_ready"})
                 if stt_session:
+                    focus_turn.feed(data["bytes"])
                     stt_session.feed(data["bytes"])
 
             elif "text" in data:
@@ -5090,6 +5101,7 @@ async def websocket_endpoint(websocket: WebSocket):
                         force_cancel_response()
                         await websocket.send_json({"type": "interrupt"})
                     start_stt()
+                    focus_turn.clear(msg.get("focus") is True and bool(focus_key()))
                     selected=os.getenv('STT_PROVIDER','yandex_stream')
                     await websocket.send_json({"type": "stt_ready",'provider':
                         ('local' if LOCAL_VOICE_MODE else 'yandex_stream' if selected=='uzvoice' and current_lang!='uz-UZ' else selected),
@@ -5255,12 +5267,44 @@ async def websocket_endpoint(websocket: WebSocket):
                     if not stt_session:
                         continue
                     _t_finish = time.perf_counter()
-                    final_text  = await stt_session.finish()
-                    logger.info("[STT] end_speech -> final in %.2fs text=%r",
-                                time.perf_counter() - _t_finish, (final_text or "")[:80])
+                    final_text = await stt_session.finish() or ""
+                    logger.info("[STT] end_speech -> final in %.2fs", time.perf_counter() - _t_finish)
                     stt_session = None
                     stop_partial_sender()
 
+                    pcm = focus_turn.take(msg.get("noisy") is True)
+                    key = focus_key() if pcm and msg.get("focus") is True else None
+                    if key and not (is_emergency_case(final_text) or HOSPITAL.emergency(final_text)
+                                    or (hospital_context.get("headache") and HOSPITAL.emergency("boshim ogriyapti " + final_text))):
+                        await websocket.send_json({"type": "voice_focus", "status": "checking"})
+                        result = await voice_focus.transcribe(pcm, current_lang, key)
+                        protected = bool(pending_registration or hospital_context.get("offered_queue"))
+                        if not result or result[0] == "foreground":
+                            protected = protected or any(
+                                is_affirmative(line) or is_negative(line) or is_new_patient_request(line)
+                                or patient_wants_queue(line) or extract_name_change(line)
+                                for line in (final_text, result[1] if result else "")
+                            )
+                        status, final_text = voice_focus.resolve(final_text, result, protected)
+                        pcm = None
+                        await websocket.send_json({"type": "voice_focus", "status": status})
+                        if status in {"background", "unclear"}:
+                            retry = {
+                                "uz-UZ": "Ovozlar aralashib ketdi. Iltimos, mikrofonga yaqinroq kelib, qayta ayting.",
+                                "en-US": "I heard overlapping voices. Please come closer and repeat that.",
+                                "ru-RU": "Слышно несколько голосов. Подойдите к микрофону и повторите, пожалуйста.",
+                            }[current_lang]
+                            await websocket.send_json({"type": "stt_empty", "message": retry if status == "unclear" else "…"})
+                            if status == "unclear":
+                                if active_response_task:
+                                    force_cancel_response()
+                                response_generation += 1
+                                active_response_task = asyncio.create_task(
+                                    process_response("", response_generation, reply_text=retry))
+                            elif live_mode:
+                                await websocket.send_json({"type": "ready_to_listen"})
+                            continue
+                    pcm = None
                     if not final_text:
                         stt_error = getattr(recognizer, "last_error", None)
                         if stt_error:

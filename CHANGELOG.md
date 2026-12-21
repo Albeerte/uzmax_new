@@ -1,5 +1,11 @@
 # RoboMed changes
 
+## v2026.12.21.8 — 2026-12-21
+
+- Added adaptive foreground speech detection, frequency filtering, noise rejection and extra onset buffering during interruptions. The single-channel gate estimates voice prominence and cannot measure speaker distance.
+- Added the “Shovqinda Gemini” checkbox. With OpenRouter selected, noisy turns can send up to 25 seconds of audio to Gemini 3.1 Flash Lite via OpenRouter for a second transcription. Standard provider charges can apply. Disable with the checkbox or ROBOMED_GEMINI_FOCUS=0. Local voice and offline profiles skip this pass.
+- Kept streaming partials and emergency routing. Discard background-only results and request repetition on conflicting confirmations, numeric disagreements or unclear voices. Tested with synthetic Uzbek speech and mixed audio. Physical room acoustics and microphone placement remain unverified.
+
 ## v2026.12.21.7 — 2026-12-21
 
 - Removed the extra demo-database sentence from booking confirmations in chat and speech. Kept the visual demo marker, room, queue number and estimated wait.
