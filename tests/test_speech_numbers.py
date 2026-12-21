@@ -11,6 +11,17 @@ os.chdir(original_cwd)
 
 
 class SpeechNumberTests(unittest.TestCase):
+    def test_doctor_title_in_uzbek_speech(self):
+        for title in ('DR', 'Dr.', 'DR.', 'dr', 'dr.'):
+            with self.subTest(title=title):
+                self.assertEqual(server.tts_readable_text(f'{title} Aliyev, 101-xona.'),
+                                 'doktor Aliyev, yuz birinchi xona.')
+        self.assertEqual(server.tts_readable_text('Dr.Aliyev va Dr. Karimov'), 'doktor Aliyev va doktor Karimov')
+        self.assertEqual(server.tts_readable_text('Dron, ADR va DR2'), 'Dron, ADR va DR2')
+        self.assertEqual(server.flush_sentence_buffer('Sizni DR. '), (None, 'Sizni DR. '))
+        self.assertEqual(server.flush_sentence_buffer('Dr. Aliyev kutmoqda. Keyin'),
+                         ('Dr. Aliyev kutmoqda.', 'Keyin'))
+
     def test_room_floor_and_queue_ordinals_keep_case_endings(self):
         cases={
             '3-qavatga chiqing. 305-xonaga boring.':'uchinchi qavatga chiqing. uch yuz beshinchi xonaga boring.',

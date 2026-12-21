@@ -1,5 +1,9 @@
 # RoboMed changes
 
+## v2026.12.21.9 — 2026-12-21
+
+- Read DR and Dr. as “doktor” in Uzbek speech. Keep the title with the surname during streaming and preserve the on-screen spelling.
+
 ## v2026.12.21.8 — 2026-12-21
 
 - Added adaptive foreground speech detection, frequency filtering, noise rejection and extra onset buffering during interruptions. The single-channel gate estimates voice prominence and cannot measure speaker distance.

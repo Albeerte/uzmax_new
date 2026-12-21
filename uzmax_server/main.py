@@ -2825,7 +2825,9 @@ def tts_readable_text(text: str, lang: str = "uz-UZ") -> str:
     if not (lang or "").lower().startswith("uz"):
         return text
 
-    spoken = text
+    # Keep the title and surname together even in compact directory entries.
+    spoken = re.sub(r'\bdr\b\.(?=[^\W\d_])', 'doktor ', text, flags=re.IGNORECASE)
+    spoken = re.sub(r'\bdr\b\.?', 'doktor', spoken, flags=re.IGNORECASE)
     def list_item_words(match):
         content = match[2]
         first_words = re.sub(r"['‘’ʻʼ`´]", '', content).lower()
@@ -4273,7 +4275,7 @@ async def doctor_route(payload: dict):
 # ═══════════════════════════════════════════════════════════════════
 
 def flush_sentence_buffer(buf: str) -> tuple[str | None, str]:
-    m = re.search(r'[.!?…\n]\s', buf)
+    m = re.search(r'(?<!\bdr)\.\s|[!?…\n]\s', buf, flags=re.IGNORECASE)
     if m:
         split_pos = m.end()
         return buf[:split_pos].strip(), buf[split_pos:]

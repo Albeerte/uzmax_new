@@ -402,6 +402,8 @@ class PatientCheckInTests(unittest.TestCase):
             self.assertIn('Kutish vaqti', reply)
             self.assertNotIn('namunaviy bazadan', reply.lower())
             self.assertEqual(spoken, [server.tts_readable_text(reply, 'uz-UZ')])
+            self.assertIn('Dr. Aliyev', reply)
+            self.assertIn('doktor Aliyev', spoken[0])
             guidance = next(e['guidance'] for e in events if e['type'] == 'hospital_guidance')
             self.assertTrue(guidance['is_demo'])
             self.assertEqual(server.load_doctor_queue()[0]['doctor_id'],5)
