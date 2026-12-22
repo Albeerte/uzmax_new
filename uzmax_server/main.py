@@ -86,7 +86,7 @@ from agent.face_encoder import FaceEncoder
 from agent.face_store import FaceVectorStore
 from agent.hand_serial import HandLink
 from agent.hospital_knowledge import HospitalKnowledge, clean as clean_medical
-from agent import medical_intent, name_intake
+from agent import medical_intent, name_intake, reception
 from agent.contextual_rag import ContextualRag
 from agent import voice_focus
 from agent.medicine_registry import MedicineRegistry
@@ -2139,18 +2139,17 @@ def add_patient_to_doctor_queue(current_person: dict | None, doctor: dict, *, au
     return public_doctor_queue_item(queue_item, queue, None)
 
 
-def check_in_recognized_patient(person: dict, lang: str) -> dict:
+def active_patient_ticket(person: dict, lang: str) -> dict | None:
     queue = load_doctor_queue()
     today = datetime.now().strftime("%Y-%m-%d")
-    existing = next((item for item in queue if (
+    existing = next((item for item in reversed(queue) if (
         item.get("person_id") == person["person_id"]
         and item.get("date") == today
         and (item.get("status") or "waiting") in {"waiting", "called"}
     )), None)
     if existing:
         return public_doctor_queue_item(existing, queue, lang)
-    item = add_patient_to_doctor_queue(person, DOCTOR_DIRECTORY[0], auto_check_in=True)
-    return public_doctor_queue_item(item, load_doctor_queue(), lang)
+    return None
 
 
 def patient_queue_reply(person: dict, item: dict, lang: str) -> str:
@@ -2303,8 +2302,7 @@ def doctor_public_info(doctor: dict, lang: str | None = None) -> dict:
     return public_doctor_info(doctor, lang)
 
 
-# OpenAI function-calling tools. The model decides when to look up a doctor and when
-# to actually book a queue slot — routing/booking no longer fires on every keyword.
+# The LLM can look up a doctor. Only the conversation handler can change a queue.
 CHAT_TOOLS = [
     {
         "type": "function",
@@ -2327,50 +2325,7 @@ CHAT_TOOLS = [
             },
         },
     },
-    {
-        "type": "function",
-        "function": {
-            "name": "book_appointment",
-            "description": (
-                "Bemorni tanlangan shifokor navbatiga yozadi va navbat raqamini qaytaradi. "
-                "Faqat bemor ko'rikka yozilishni xohlaganda yoki rozi bo'lganda chaqiring. "
-                "Bemor shunchaki ma'lumot so'rasa, chaqirmang. Natijadagi taxminiy kutish vaqtini ayting, "
-                "lekin shifokor ish jadvalini aytmang."
-            ),
-            "parameters": {
-                "type": "object",
-                "properties": {
-                    "doctor_id": {
-                        "type": "integer",
-                        "description": "Shifokor ID (find_doctor natijasidagi 'id').",
-                    }
-                },
-                "required": ["doctor_id"],
-            },
-        },
-    },
 ]
-
-
-# Internal prompts produced by the registration flow that must be spoken verbatim
-# (a confirmation question to the patient), not paraphrased by the LLM.
-_VERBATIM_PREFIXES = (
-    "Assalomu alaykum! Men RoboMed shifoxona robotiman.",
-    "Sizning ism-familiyangiz ",
-    "Rahmat, ",
-    "Tushunarli. Iltimos,",
-    "Iltimos, ism va familiyangiz",
-    "Ismni tushunmadim.",
-    "Yuz namunasi hali kam.",
-    "Yuz embedding tayyor emas.",
-    "Yuz rasmi tayyor emas.",
-)
-
-
-def verbatim_internal_reply(user_text: str) -> str | None:
-    if any((user_text or "").startswith(prefix) for prefix in _VERBATIM_PREFIXES):
-        return user_text
-    return None
 
 
 def basic_patient_advice(text: str, lang: str | None = None) -> str | None:
@@ -2419,24 +2374,39 @@ def hospital_chat_response(user_text: str, current_person=None, lang: str | None
             answer['reply'] = patient_greeting(None, lang)
             answer.pop('action', None)
         else:
-            queue = load_doctor_queue()
             item = add_patient_to_doctor_queue(current_person, answer['doctor'])
             item = public_doctor_queue_item(item, load_doctor_queue(), lang)
             answer['reply'] = patient_queue_reply(current_person, item, lang).replace('navbat raqamingiz', 'Navbat raqamingiz')
             answer['queue'] = item
             context['offered_queue'] = False
-    elif answer['intent'] == 'queue_status':
+    elif answer['intent'] == 'wait_estimate':
         queue = load_doctor_queue()
-        person_id = (current_person or {}).get('person_id')
+        doctor_id = answer['doctor']['id']
         today = datetime.now().strftime('%Y-%m-%d')
-        item = next((item for item in reversed(queue) if person_id and item.get('person_id') == person_id
-                     and item.get('date') == today and item.get('status') in {'waiting','called'}), None)
+        active = [item for item in queue if item.get('date')==today and item.get('doctor_id')==doctor_id
+                  and item.get('status') in {'waiting','called'}]
+        person_id = (current_person or {}).get('person_id')
+        own = next((item for item in active if person_id and item.get('person_id')==person_id),None)
+        if own:
+            answer['queue'] = public_doctor_queue_item(own,queue,lang)
+            answer['reply'] = patient_queue_reply(current_person,answer['queue'],lang)
+            context.pop('offered_queue',None)
+        else:
+            estimate = estimate_queue_wait(queue, {'doctor_id':doctor_id, 'id':'preview',
+                                                   'queue_number':len(active)+1}, lang)
+            ahead = f"Navbatda {len(active)} kishi bor." if active else "Hozir navbatda hech kim yo‘q."
+            answer['reply'] = {'uz-UZ':f"{ahead} Kutish vaqti {estimate['text']}. ",
+                               'en-US':f"Estimated wait is {estimate['text']}. ",
+                               'ru-RU':f"Ожидание {estimate['text']}. "}[lang] + answer['reply']
+    elif answer['intent'] == 'queue_status':
+        item = active_patient_ticket(current_person,lang) if current_person and current_person.get('person_id') else None
         if item:
-            item = public_doctor_queue_item(item, queue, lang)
             answer['reply'] = patient_queue_reply(current_person, item, lang)
             answer['queue'] = item
+            context['doctor_id'] = item['doctor_id']
             answer['route'] = HOSPITAL.route(item['doctor_id'], lang=lang)
         else:
+            context['awaiting_doctor'] = True
             answer['reply'] = {'uz-UZ':'Siz uchun faol navbat topilmadi. Qaysi shifokorga yozilmoqchisiz?',
                                'en-US':'No active queue entry was found for you. Which doctor would you like to see?',
                                'ru-RU':'Активная запись для вас не найдена. К какому врачу вы хотите записаться?'}[lang]
@@ -2444,19 +2414,6 @@ def hospital_chat_response(user_text: str, current_person=None, lang: str | None
 
 
 def local_direct_response(user_text: str, current_person=None, lang: str | None = None) -> str | None:
-    direct_prefixes = (
-        "Assalomu alaykum! Men RoboMed shifoxona robotiman.",
-        "Sizning ism-familiyangiz ",
-        "Rahmat, ",
-        "Tushunarli. Iltimos,",
-        "Iltimos, ism va familiyangiz",
-        "Ismni tushunmadim.",
-        "Yuz namunasi hali kam.",
-        "Yuz embedding tayyor emas.",
-        "Yuz rasmi tayyor emas.",
-    )
-    if any((user_text or "").startswith(prefix) for prefix in direct_prefixes):
-        return user_text
     q = clean_patient_text(user_text)
     internal_markers = (
         "oldingizda",
@@ -2476,10 +2433,6 @@ def local_direct_response(user_text: str, current_person=None, lang: str | None 
             "ru-RU": "Я помогаю зарегистрироваться, найти нужного врача и записаться в очередь. Какая помощь вам нужна?",
             "en-US": "I help patients register, find the right doctor and join the queue. How can I help you?",
         }[lang]
-    if patient_wants_queue(user_text):
-        routed = route_patient_request(user_text, current_person, lang)
-        if routed:
-            return routed
     if is_patient_greeting(user_text):
         return patient_greeting(current_person, lang)
     return None
@@ -4268,8 +4221,8 @@ def build_system_prompt(current_person: dict | None, onboarding: bool, current_l
         "Odatda 1-2 qisqa gapdan oshmang. "
         "Thermal natijani dastlabki skrining deb ayting, tashxis qo'ymang. "
         "Qaysi shifokor kerakligini aniqlash uchun 'find_doctor' funksiyasidan foydalaning. "
-        "Bemorni navbatga u ko'rikka yozilishni xohlasa, navbat olishni so'rasa yoki rozi bo'lsa 'book_appointment' bilan yozing; "
-        "shunchaki savol-javobda navbatga yozmang. Navbatga yozganda shifokor, xona, navbat raqami va taxminiy kutish vaqtini ayting. "
+        "Navbat roziligi va navbatga yozishni faqat server boshqaradi. O‘zingiz navbatga yozilgan deb aytmang. "
+        "Ko‘rik so‘ralganda, qaysi shifokorga borishni aniqlang. Bitta savol bering. "
         "Shifokor ish vaqti yoki jadvalini aytmang, masalan '17:00-23:00' kabi vaqt oralig'ini javobga qo'shmang. "
         "Bemor oddiy savol bersa (masalan kasalliklar farqi), tibbiy ma'lumotni "
         "qisqa tushuntiring, navbatga yozmang. "
@@ -4299,7 +4252,7 @@ def build_system_prompt(current_person: dict | None, onboarding: bool, current_l
             + "iliq salomlashing va nima bezovta qilayotganini so'rang; aks holda salomsiz tabiiy davom eting. "
             + "Bu bemor allaqachon ro'yxatdan o'tgan: ism-familiyasini qayta so'ramang. "
             + "U 'meni ro'yxatga ol' desa, shifokor navbatiga yozilishni nazarda tutadi. "
-            + "Yuzidan tanilganda tizim uning faol navbatini saqlaydi yoki qabul shifokoriga avtomatik navbat beradi. "
+            + "Yuz tanilganda yangi navbat yaratilmaydi. "
             + "Thermal skrining holatini faqat kerak bo'lsa qisqa ayting."
             + meta_ctx
         )
@@ -4319,11 +4272,6 @@ def local_medical_fallback(user_text: str, current_person=None, lang: str | None
         first = patient_display_name(current_person)
         if first:
             name = f"{first}, "
-
-    if patient_wants_queue(user_text):
-        routed = route_patient_request(user_text, current_person, lang)
-        if routed:
-            return routed
 
     if is_patient_greeting(user_text):
         return patient_greeting(current_person, lang)
@@ -4602,12 +4550,12 @@ async def websocket_endpoint(websocket: WebSocket):
         update_registered_face_registry_name(updated)
         return updated, None
 
-    async def publish_registered_patient(person: dict) -> dict:
+    async def publish_registered_patient(person: dict):
         nonlocal last_auto_greet_key, last_auto_greet_at, manual_registration_id
         manual_registration_id = None
         last_auto_greet_key = person["person_id"]
         last_auto_greet_at = time.time()
-        item = check_in_recognized_patient(person, current_lang)
+        item = active_patient_ticket(person, current_lang)
         await websocket.send_json({
             "type": "patient_registered",
             "person": {key: person.get(key) for key in ("person_id", "first_name", "last_name", "full_name")},
@@ -4638,19 +4586,40 @@ async def websocket_endpoint(websocket: WebSocket):
         await websocket.send_json({"type": "registration_started", "registration_id": manual_registration_id})
         return await ask_patient_name()
 
-    async def registration_reply_for(text: str) -> str | None:
+    async def plan_turn(text: str) -> str | dict | None:
         nonlocal pending_registration, last_auto_greet_key, last_auto_greet_at
         if is_new_patient_request(text):
             return await start_new_patient_registration()
         # Information and emergencies remain available during name intake.
-        insight = HOSPITAL.respond(text, deepcopy(hospital_context), current_lang,
+        trial = deepcopy(hospital_context)
+        insight = HOSPITAL.respond(text, trial, current_lang,
                                    patient_display_name(current_person) if current_person else '')
+        if not insight and not name_intake.introduces_self(text) and not is_patient_greeting(text):
+            await refresh_llm_configuration()
+            planned = deepcopy(hospital_context)
+            answer = await reception.interpret(llm, HOSPITAL, text, planned, current_lang)
+            if answer:
+                if pending_registration:
+                    pending_registration["awaiting_name_confirmation"] = False
+                    pending_registration.pop('requested_doctor',None)
+                hospital_context.clear()
+                hospital_context.update(planned)
+                return answer
         if insight:
             if pending_registration:
                 pending_registration["awaiting_name_confirmation"] = False
+                pending_registration.pop('requested_doctor',None)
             if insight.get('action') == 'book' and not current_person:
-                return patient_greeting(None, current_lang) if pending_registration else await start_new_patient_registration()
+                if not pending_registration:
+                    greeting = await start_new_patient_registration()
+                else:
+                    greeting = name_intake.prompt(pending_registration.get('candidate_name',{}),current_lang)
+                pending_registration['requested_doctor'] = insight['doctor']['id']
+                hospital_context.clear()
+                return greeting
             return None
+        if pending_registration:
+            hospital_context.pop('offered_queue',None)
         if not pending_registration and not current_person and (
                 is_patient_greeting(text) or name_intake.introduces_self(text)):
             pending_registration = {"samples": []}
@@ -4664,10 +4633,17 @@ async def websocket_endpoint(websocket: WebSocket):
             candidate = pending_registration.get("candidate_name", {})
             pending_registration["awaiting_name_confirmation"] = name_intake.requested(candidate) == "confirm"
             return name_intake.prompt(candidate, current_lang)
+        requested_doctor = pending_registration.get('requested_doctor')
         person, message = await register_pending_person(text)
         if person:
             await publish_registered_patient(person)
             full_name = patient_display_name(person)
+            doctor = next((d for d in HOSPITAL.config['doctors'] if d['id']==requested_doctor),None)
+            if doctor:
+                lead = {'uz-UZ':f'Rahmat, {full_name}. Ro‘yxatdan o‘tdingiz.',
+                        'en-US':f'Thank you, {full_name}. You are registered.',
+                        'ru-RU':f'Спасибо, {full_name}. Вы зарегистрированы.'}[current_lang]
+                return HOSPITAL.offer(hospital_context,doctor,current_lang,lead,intent='doctor')
             return {
                 "uz-UZ": f"Rahmat, {full_name}. Siz ro'yxatdan o'tdingiz. Sizni nima bezovta qilyapti?",
                 "en-US": f"Thank you, {full_name}. You're checked in. How are you feeling?",
@@ -4675,7 +4651,21 @@ async def websocket_endpoint(websocket: WebSocket):
             }[current_lang]
         return message
 
-    async def process_response(user_text: str, generation: int, *, reply_text: str | None = None):
+    async def submit_turn(text):
+        nonlocal current_person, last_auto_greet_at, response_generation, active_response_task
+        if active_response_task:
+            force_cancel_response()
+        last_auto_greet_at = time.time()
+        result = await plan_turn(text)
+        if result is None or (isinstance(result,dict) and not pending_registration and result.get("intent")!="doctor"):
+            current_person = append_patient_note(current_person, text)
+        messages.append({"role":"user","content":text})
+        response_generation += 1
+        active_response_task = asyncio.create_task(process_response(
+            text, response_generation, reply_text=result if isinstance(result,str) else None,
+            planned=result if isinstance(result,dict) else None))
+
+    async def process_response(user_text: str, generation: int, *, reply_text: str | None = None, planned=None):
         nonlocal is_responding, active_tts_session, active_response_task
         refresh_speech_config()
         await refresh_llm_configuration()
@@ -4781,36 +4771,12 @@ async def websocket_endpoint(websocket: WebSocket):
                     "doctor": doctor_public_info(doctor, current_lang),
                     "basic_advice": basic_patient_advice(symptoms, current_lang),
                 }
-            if name == "book_appointment":
-                consent = HOSPITAL.respond(user_text, deepcopy(hospital_context), current_lang)
-                if not current_person or not consent or consent.get('action') != 'book':
-                    return {'ok': False, 'error': 'Bemorni aniqlang va navbatga yozilish istagini tasdiqlang.'}
-                try:
-                    doctor_id = int(args.get("doctor_id"))
-                except (TypeError, ValueError):
-                    return {"ok": False, "error": "doctor_id (butun son) talab qilinadi"}
-                if doctor_id != consent.get("doctor", {}).get("id"):
-                    return {"ok": False, "error": "Shifokor tanlovini qayta tasdiqlang."}
-                doctor = next((d for d in DOCTOR_DIRECTORY if d.get("id") == doctor_id), None)
-                if not doctor:
-                    return {"ok": False, "error": "Bunday doctor_id yo'q"}
-                item = add_patient_to_doctor_queue(current_person, doctor)
-                return {
-                    "ok": True,
-                    "doctor": doctor_public_info(doctor, current_lang),
-                    "queue_number": item.get("queue_number"),
-                    "room": doctor.get("room"),
-                    "estimated_wait_minutes": item.get("estimated_wait_minutes"),
-                    "estimated_wait_text": item.get("estimated_wait_text"),
-                    "patients_ahead": item.get("patients_ahead"),
-                    "date": item.get("date"),
-                }
             return {"error": f"unknown tool {name}"}
 
         try:
-            verbatim = verbatim_internal_reply(user_text)
-            guidance = None if reply_text or verbatim else hospital_chat_response(user_text, current_person, current_lang, hospital_context)
-            direct_reply = reply_text or verbatim or (guidance['reply'] if guidance else local_direct_response(user_text, current_person, current_lang))
+            guidance = planned or (None if reply_text else hospital_chat_response(
+                user_text, current_person, current_lang, hospital_context))
+            direct_reply = reply_text or (guidance['reply'] if guidance else local_direct_response(user_text, current_person, current_lang))
             if guidance:
                 await websocket.send_json({'type': 'hospital_guidance', 'response_id': generation,
                                            'guidance': guidance})
@@ -5032,8 +4998,7 @@ async def websocket_endpoint(websocket: WebSocket):
                                 last_screening_at[person_id] = time.time()
                             except Exception as exc:
                                 logger.warning("Patient screening metadata update failed: %s", exc)
-                        queue_item = check_in_recognized_patient(current_person, current_lang)
-                        await websocket.send_json({"type": "queue_updated", "queue": queue_item})
+                        queue_item = active_patient_ticket(current_person, current_lang)
                     elif incoming_pending:
                         incoming_samples = list(incoming_pending.get("samples") or [])
                         if not incoming_samples and incoming_pending.get("embedding"):
@@ -5073,7 +5038,9 @@ async def websocket_endpoint(websocket: WebSocket):
                             llm.brain.new_session()
                         messages[:] = [{"role":"system","content":build_system_prompt(
                             current_person, bool(pending_registration), current_lang)}]
-                        await websocket.send_json({"type": "interrupt", "reset_input": True, "clear_queue": not current_person})
+                        await websocket.send_json({"type": "interrupt", "reset_input": True, "clear_queue": not queue_item})
+                        if queue_item:
+                            await websocket.send_json({"type": "queue_updated", "queue": queue_item})
                     if not is_responding or identity_changed:
                         if current_person:
                             greeting = patient_greeting(current_person, current_lang)
@@ -5117,23 +5084,7 @@ async def websocket_endpoint(websocket: WebSocket):
                     final_text = (msg.get("text") or "").strip()
                     if not final_text:
                         continue
-                    if active_response_task:
-                        force_cancel_response()
-                    last_auto_greet_at = time.time()   # keep session fresh: grace runs from last interaction
-                    registration_reply = await registration_reply_for(final_text)
-                    if registration_reply:
-                        messages.append({"role": "user", "content": final_text})
-                        response_generation += 1
-                        active_response_task = asyncio.create_task(
-                            process_response(registration_reply, response_generation, reply_text=registration_reply)
-                        )
-                        continue
-                    current_person = append_patient_note(current_person, final_text)
-                    messages.append({"role": "user", "content": final_text})
-                    response_generation += 1
-                    active_response_task = asyncio.create_task(
-                        process_response(final_text, response_generation)
-                    )
+                    await submit_turn(final_text)
 
                 elif msg_type == "end_speech":
                     if not stt_session:
@@ -5198,25 +5149,8 @@ async def websocket_endpoint(websocket: WebSocket):
                             await websocket.send_json({"type": "ready_to_listen"})
                         continue
 
-                    if active_response_task:
-                        force_cancel_response()
-
                     await websocket.send_json({"type": "stt_final", "text": final_text})
-                    last_auto_greet_at = time.time()   # keep session fresh: grace runs from last interaction
-                    registration_reply = await registration_reply_for(final_text)
-                    if registration_reply:
-                        messages.append({"role": "user", "content": final_text})
-                        response_generation += 1
-                        active_response_task = asyncio.create_task(
-                            process_response(registration_reply, response_generation, reply_text=registration_reply)
-                        )
-                        continue
-                    current_person = append_patient_note(current_person, final_text)
-                    messages.append({"role": "user", "content": final_text})
-                    response_generation += 1
-                    active_response_task = asyncio.create_task(
-                        process_response(final_text, response_generation)
-                    )
+                    await submit_turn(final_text)
 
     except WebSocketDisconnect:
         logger.info("WS /ws/chat disconnected")

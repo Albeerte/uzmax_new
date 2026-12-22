@@ -10,6 +10,7 @@ from openai import AsyncOpenAI
 from .local_config import offline_enabled, loopback_url
 from .local_text import AllomaDecoder, encode_alloma
 from .name_intake import NAME_PROMPT
+from .reception import PROMPT as RECEPTION_PROMPT
 
 load_dotenv()
 
@@ -479,13 +480,19 @@ class OpenAIClient:
 
     async def extract_person_name(self, text: str, *, requested="both") -> dict | None:
         """Send just the current utterance and the missing field, never the patient record."""
+        return await self._structured_reply(NAME_PROMPT, {"requested":requested, "utterance":text})
+
+    async def plan_reception(self, text, stage):
+        return await self._structured_reply(RECEPTION_PROMPT, {"stage":stage, "utterance":text})
+
+    async def _structured_reply(self, instruction, data):
         if self.client is None and self.gemini_client is None:
             return None
-        payload = json.dumps({"requested": requested, "utterance": text}, ensure_ascii=False)
+        payload = json.dumps(data, ensure_ascii=False)
         if self.client:
             response = await self.client.chat.completions.create(
                 model=self.active_model(),
-                messages=[{"role": "system", "content": NAME_PROMPT},
+                messages=[{"role": "system", "content": instruction},
                           {"role": "user", "content": payload}],
                 **self._request_options(max_tokens=128, temperature=0),
             )
@@ -493,7 +500,7 @@ class OpenAIClient:
         else:
             response = await asyncio.to_thread(
                 self.gemini_client.models.generate_content,
-                model=self.gemini_model, contents=NAME_PROMPT + "\n" + payload,
+                model=self.gemini_model, contents=instruction + "\n" + payload,
             )
             content = response.text if response else ""
         if self.alloma:

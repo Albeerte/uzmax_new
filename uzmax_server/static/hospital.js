@@ -156,7 +156,9 @@
       (guidance.route ? `<p>${guidance.is_demo ? 'Namunaviy yo‘nalish · ' : ''}${guidance.route.target.floor}-qavat · ${escape(guidance.route.target.room)}-xona</p><button class="btn btn-blue" data-guidance-doctor="${Number(guidance.route.target.doctor_id)}">Xaritada yo‘lni ko‘rish →</button>` : '')+
       (guidance.intent==='medicine' ? '<button class="btn btn-blue" data-guidance-tab="medicines">Rasmiy dori reyestrini ochish →</button>' : '')+
       (['first_aid','rules'].includes(guidance.intent) ? `<button class="btn btn-ghost" data-guidance-tab="${guidance.intent==='rules' ? 'rules' : 'aid'}">To‘liq ma’lumotni ochish →</button>` : '')+
-      sourceLinks(guidance.sources || []);
+      (guidance.intent==='symptom_followup' && guidance.sources?.length
+        ? '<details><summary>Manbalar</summary>'+sourceLinks(guidance.sources)+'</details>'
+        : sourceLinks(guidance.sources || []));
     if (!card.textContent.trim()) return;
     container.appendChild(card); container.scrollTop=container.scrollHeight;
     card.addEventListener('click', async event => {

@@ -223,7 +223,7 @@ class PatientCheckInTests(unittest.TestCase):
             self.assertIn('ism va familiyangizni',reply)
             self.assertTrue(any(event['type']=='registration_started' for event in events))
             self.assertNotIn('Xarilov',reply)
-        self.assertEqual(len(server.load_doctor_queue()),1)
+        self.assertEqual(server.load_doctor_queue(),[])
 
     def test_deepseek_auth_and_balance_errors_are_visible_without_exposing_provider_details(self):
         for status, keyword in ((401,'kalit'), (402,'balans')):
@@ -255,7 +255,7 @@ class PatientCheckInTests(unittest.TestCase):
         self.assertFalse(server.is_patient_greeting(text))
         self.assertTrue(server.is_patient_greeting("As-salamu alaikum"))
         self.assertEqual(server.normalize_chat_lang(None, text), "uz-UZ")
-        self.assertIn("Terapevt", server.local_direct_response(text, self.person, "uz-UZ"))
+        self.assertIn("qachondan", server.local_direct_response(text, self.person, "uz-UZ"))
         self.assertNotIn("ism va familiyangizni", server.local_medical_fallback(text, self.person, "uz-UZ"))
         greeting = server.local_direct_response("salom", self.person, "uz-UZ")
         self.assertIn("Xarilov Jamshid", greeting)
@@ -341,8 +341,103 @@ class PatientCheckInTests(unittest.TestCase):
         rag.assert_not_called()
         self.assertEqual(server.load_doctor_queue(),[])
 
+    def test_conversation_then_estimate_then_voice_consent(self):
+        class Speech:
+            def __init__(self,*args): pass
+            def start(self): pass
+            def feed(self,pcm): pass
+            async def finish(self): return 'Ha, yozib qo‘ying'
+        with patch.dict(os.environ, {'STT_PROVIDER':'yandex_stream'}), \
+                patch.object(server,'SttStreamingSession',Speech), \
+                self.client.websocket_connect('/ws/chat') as ws:
+            ws.send_json({'type':'set_settings','live_mode':True})
+            ws.send_json({'type':'face_identity','person':self.person})
+            self.read_response(ws)
+            self.assertFalse(server.load_doctor_queue())
+            for text, phrase in [('Boshim og‘riyapti','qachondan'),('ikki kundan beri','2 kundan beri'),
+                                 ('yo‘q','terapevt'),('qancha kutaman','taxminan')]:
+                ws.send_json({'type':'text_message','text':text})
+                reply, events=self.read_response(ws)
+                self.assertIn(phrase,reply.lower())
+                self.assertNotIn('namunaviy',reply.lower())
+                self.assertEqual(reply.count('?'),1)
+                guidance=next(e['guidance'] for e in events if e['type']=='hospital_guidance')
+                self.assertNotIn('route',guidance)
+                self.assertFalse(server.load_doctor_queue())
+            self.assertIn('navbatga yozaymi',reply)
+            ws.send_json({'type':'start_speech'})
+            ws.send_bytes(bytes(3200))
+            ws.send_json({'type':'end_speech'})
+            reply,events=self.read_response(ws)
+            self.assertIn('101-xona',reply)
+            self.assertIn('Navbat raqamingiz',reply)
+            guidance=next(e['guidance'] for e in events if e['type']=='hospital_guidance')
+            self.assertEqual(guidance['route']['target']['doctor_id'],5)
+            ws.send_json({'type':'text_message','text':'Yana terapevtga yozing'})
+            self.read_response(ws)
+            self.assertEqual([i['doctor_id'] for i in server.load_doctor_queue()],[5])
+
+    def test_llm_interprets_unscripted_answers_without_booking_permission(self):
+        stages=[]
+        class Planner(OfflineChat):
+            async def plan_reception(self,text,stage):
+                stages.append(stage)
+                return {'move':{'complaint':'headache','other_symptoms':'other_no',
+                                'queue_offer':'appointment'}[stage],'evidence':text,
+                        'action':'book','doctor_id':7}
+        with patch.object(server,'OpenAIClient',Planner),self.client.websocket_connect('/ws/chat') as ws:
+            ws.send_json({'type':'set_settings','live_mode':True})
+            ws.send_json({'type':'face_identity','person':self.person})
+            self.read_response(ws)
+            for text,phrase in [('Miyam zirqirayapti','qachondan'),('ertalabdan','alomatlar'),
+                                ('Boshqa hech joyim bezovta qilmayapti','terapevt'),
+                                ('Bugun ko‘rinsam degandim','navbatga yozaymi'),('yo‘q','yozmayman')]:
+                ws.send_json({'type':'text_message','text':text})
+                reply,_=self.read_response(ws)
+                self.assertIn(phrase,reply.lower())
+            self.assertEqual(stages,['complaint','other_symptoms','queue_offer'])
+            self.assertFalse(server.load_doctor_queue())
+
+    def test_unknown_patient_confirms_doctor_after_registration(self):
+        image=server.REGISTER_FACES_DIR/'pending_booking.jpg'
+        cv2.imwrite(str(image),np.zeros((160,160,3),dtype=np.uint8))
+        sample={'embedding':[0.,1.,0.],'snapshot_path':str(image),'quality':{'ok':True}}
+        with self.client.websocket_connect('/ws/chat') as ws:
+            ws.send_json({'type':'set_settings','live_mode':True})
+            ws.send_json({'type':'face_identity','pending_registration':{'samples':[sample]}})
+            self.read_response(ws)
+            for text,phrase in [('kardiologga yozing','ism va familiya'),('Dilnoza Olimova','To‘g‘rimi'),
+                                ('ha','kardiolog'),('ha','203-xona')]:
+                self.assertFalse(server.load_doctor_queue())
+                ws.send_json({'type':'text_message','text':text})
+                reply,_=self.read_response(ws)
+                self.assertIn(phrase,reply)
+            self.assertEqual([i['doctor_id'] for i in server.load_doctor_queue()],[6])
+
+    def test_refusal_interruption_emergency_or_change_never_book_old_offer(self):
+        for line in ('yo‘q, keyin', 'yozib qo‘ymang','Ha, lekin hozir emas','Xaritani ko‘rsat',
+                     'ko‘rishim yo‘qoldi','yo‘q, kardiologga yozing','Navbatga yozilmoqchi emasman'):
+            with self.subTest(line=line):
+                context={}
+                def say(text):
+                    return server.hospital_chat_response(text,self.person,'uz-UZ',context)
+                say('Kechadan beri boshim og‘riyapti')
+                self.assertIn('navbatga yozaymi',say('yoq')['reply'])
+                answer=say(line)
+                self.assertFalse(server.load_doctor_queue())
+                if 'kardiolog' in line:
+                    self.assertIn('kardiolog',answer['reply'].lower())
+                    self.assertEqual(context['doctor_id'],6)
+                elif 'ko‘rishim' in line:
+                    self.assertEqual(answer['intent'],'emergency')
+                    self.assertIn('103',answer['reply'])
+                    say('ha')
+                elif not context.get('offered_queue'):
+                    say('ha')
+                self.assertFalse(server.load_doctor_queue())
+
     def test_queue_request_and_reception_transfer(self):
-        initial = server.check_in_recognized_patient(self.person, "uz-UZ")
+        initial = server.add_patient_to_doctor_queue(self.person, server.DOCTOR_DIRECTORY[0], auto_check_in=True)
         text = "biroz boshim og\u02bbriyapti meni ro\u02bbyxatga ol"
         self.assertTrue(server.patient_wants_queue(text))
         reply = server.local_direct_response(text, self.person, "uz-UZ")
@@ -355,28 +450,29 @@ class PatientCheckInTests(unittest.TestCase):
         self.assertEqual(queue[0]["id"], initial["id"])
         self.assertEqual(queue[0]["doctor_id"], 5)
         self.assertFalse(queue[0]["auto_check_in"])
-        returned = server.check_in_recognized_patient(self.person, "uz-UZ")
+        returned = server.active_patient_ticket(self.person, "uz-UZ")
         self.assertEqual(returned["id"], initial["id"])
         self.assertEqual(returned["doctor_id"], 5)
 
     def test_called_patient_and_next_day_checkin(self):
-        first = server.check_in_recognized_patient(self.person, "uz-UZ")
+        first = server.add_patient_to_doctor_queue(self.person, server.DOCTOR_DIRECTORY[0])
         queue = server.load_doctor_queue()
         queue[0]["status"] = "called"
         server.save_doctor_queue(queue)
-        self.assertEqual(server.check_in_recognized_patient(self.person, "uz-UZ")["id"], first["id"])
+        self.assertEqual(server.active_patient_ticket(self.person, "uz-UZ")["id"], first["id"])
         self.assertEqual(server.add_patient_to_doctor_queue(self.person, server.DOCTOR_DIRECTORY[0])["id"], first["id"])
         queue[0]["date"] = "2000-01-01"
         server.save_doctor_queue(queue)
-        self.assertNotEqual(server.check_in_recognized_patient(self.person, "uz-UZ")["id"], first["id"])
-        self.assertEqual(len(server.load_doctor_queue()), 2)
+        self.assertIsNone(server.active_patient_ticket(self.person, "uz-UZ"))
+        self.assertEqual(len(server.load_doctor_queue()), 1)
 
     def test_chat_follows_question_context_without_cloud_or_accidental_booking(self):
         with self.client.websocket_connect('/ws/chat') as ws:
             ws.send_json({'type':'set_settings','live_mode':True})
             ws.send_json({'type':'face_identity','person':self.person})
             self.read_response(ws)
-            initial = server.load_doctor_queue()[0]
+            self.assertFalse(server.load_doctor_queue())
+            initial = server.add_patient_to_doctor_queue(self.person, server.DOCTOR_DIRECTORY[0], auto_check_in=True)
             responses=[]
             for text in ('biroz boshim ogʻriyapti qaysi doktorga boray',
                          'qabul qiling ism familiyasini beraman',
@@ -666,7 +762,7 @@ class PatientCheckInTests(unittest.TestCase):
             ws.send_json({"type":"face_identity","pending_registration":{
                 "samples":[sample], "candidate_name":{"first_name":"Fake","last_name":"Injected"}}})
             self.assertIn("Madina G'ulomova", ask('toʻgʻri albatta'))
-            self.assertEqual(len(server.load_doctor_queue()), 1)
+            self.assertEqual(server.load_doctor_queue(), [])
 
     def test_uncertain_and_invented_names_cannot_be_confirmed(self):
         with patch.object(OfflineChat, 'extract_person_name') as extract, \
@@ -706,7 +802,8 @@ class PatientCheckInTests(unittest.TestCase):
             self.assertEqual(text.count("?"), 1)
             registered = next(event for event in events if event["type"] == "patient_registered")
             person = registered["person"]
-            self.assertEqual(registered["queue"]["person_id"], person["person_id"])
+            self.assertIsNone(registered["queue"])
+            self.assertEqual(server.load_doctor_queue(), [])
             ws.send_json(pending)
             ws.send_json({"type": "text_message", "text": "biroz boshim og\u02bbriyapti meni ro\u02bbyxatga ol"})
             self.assertIn("Navbat raqamingiz", self.read_response(ws)[0])

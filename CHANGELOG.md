@@ -1,5 +1,12 @@
 # RoboMed changes
 
+## v2026.12.22.2 — 2026-12-22
+
+- Share the receptionist conversation between speech and typed chat. Remember symptom details, ask one follow-up at a time, and use the configured LLM to interpret conversational Uzbek.
+- Ask for consent before starting a queue entry. An explicit booking request for a known doctor also counts as consent. Face recognition and registration keep existing tickets without creating a new one.
+- Read an estimated wait before booking on request. Send the ticket and route after booking. Display the map on request and keep symptom references in a collapsible section.
+- Passed 105 automated checks, including a complete booking with simulated speech. The hospital directory and floor plan still use demonstration data.
+
 ## v2026.12.22.1 — 2026-12-22
 
 - Use one LLM-guided name intake flow for speech and text. Ask for missing fields, recognise surname-first answers and keep the other field during corrections. Send the current reply and requested field to the configured model without the patient record.

@@ -20,6 +20,30 @@ class HospitalKnowledgeTests(unittest.TestCase):
         self.kb = HospitalKnowledge(self.path)
         self.context = {}
 
+    def test_already_provided_details_lead_to_offer_without_repeating(self):
+        for text in ('Ikki kundan beri yo‘talyapman','Haroratim 38,5 daraja',
+                     'Kechadan beri boshim og‘riyapti, boshqa alomat yo‘q'):
+            with self.subTest(text=text):
+                context={}
+                answer=self.kb.respond(text,context)
+                self.assertIn('navbatga yozaymi',answer['reply'])
+                self.assertNotIn('route',answer)
+                self.assertNotIn('action',answer)
+                self.assertEqual(self.kb.respond('ha',context)['action'],'book')
+
+    def test_priority_after_offer(self):
+        for text in ('Boshimni urib oldim', 'Ko‘rishim xiralashdi', 'Yuragim og‘riyapti',
+                     'Qusdim', 'Nafasim qisilyapti'):
+            with self.subTest(text=text):
+                context={}
+                self.kb.respond('Kechadan beri boshim og‘riyapti',context)
+                self.kb.respond('yo‘q',context)
+                self.assertTrue(context.get('offered_queue'))
+                answer=self.kb.respond(text,context)
+                self.assertIn(answer['intent'],('urgent','emergency'))
+                self.assertFalse(context.get('offered_queue'))
+                self.assertNotEqual((self.kb.respond('ha',context) or {}).get('action'),'book')
+
     def test_headache_phone_and_directions_are_distinct_and_keep_context(self):
         doctor = self.kb.respond("biroz boshim ogʻriyapti qaysi doktorga borishim kerak",self.context)
         self.assertEqual(doctor['intent'],'doctor')

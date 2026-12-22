@@ -4,6 +4,7 @@
   "clinician_reviewed": false,
   "notice": "Umumiy ma’lumotnoma. Hamma uchun mutlaqo zararsiz dori yo‘q. Dori tanlashda yosh, allergiya, homiladorlik, kasalliklar va boshqa dorilar hisobga olinadi. RoboMed tashxis yoki individual retsept bermaydi.",
   "sources": [
+    {"id":"chest","title":"NHS: ko‘krak og‘rig‘i va xavfli belgilar","url":"https://www.nhs.uk/symptoms/chest-pain/"},
     {"id":"uz_registry","title":"O‘zbekiston dori vositalari davlat reyestri","url":"https://uzpharm-control.uz/registry/drugs"},
     {"id":"uz_rx","title":"SSV: retseptli va retseptsiz dorilarni tekshirish","url":"https://gov.uz/oz/ssv/news/view/111646"},
     {"id":"uz_103","title":"O‘zbekiston: shoshilinch tibbiy yordam — 103","url":"https://my.gov.uz/uz/contact"},

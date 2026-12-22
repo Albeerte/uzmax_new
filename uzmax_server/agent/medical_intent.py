@@ -125,8 +125,7 @@ def short_followup(q, prior, duration):
         reply = "Shikoyat qancha davom etganini tushundim."
     else:
         return None
-    doctor = "LOR shifokoriga" if intent in NASAL else "terapevtga"
-    return meta, reply + " Ko‘rik uchun " + doctor + " murojaat qiling."
+    return meta, reply
 
 
 def nose_reply(q, context, meta, duration, card):
