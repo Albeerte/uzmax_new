@@ -9,6 +9,7 @@ from dotenv import load_dotenv
 from openai import AsyncOpenAI
 from .local_config import offline_enabled, loopback_url
 from .local_text import AllomaDecoder, encode_alloma
+from .name_intake import NAME_PROMPT
 
 load_dotenv()
 
@@ -476,54 +477,29 @@ class OpenAIClient:
                 raise
         return (getattr(resp, "text", "") or "").strip()
 
-    async def extract_person_name(self, text: str) -> dict | None:
+    async def extract_person_name(self, text: str, *, requested="both") -> dict | None:
+        """Send just the current utterance and the missing field, never the patient record."""
         if self.client is None and self.gemini_client is None:
             return None
-
+        payload = json.dumps({"requested": requested, "utterance": text}, ensure_ascii=False)
         if self.client:
             response = await self.client.chat.completions.create(
                 model=self.active_model(),
-                messages=[
-                    {
-                        "role": "system",
-                        "content": (
-                            "Extract the person's name from the phrase. A single first name is enough. "
-                            "Return only JSON in this exact shape: "
-                            '{"first_name":"...","last_name":"...","is_confident":true}. '
-                            "If there is no surname or last name, return an empty string for last_name. "
-                            "If you are not confident, return is_confident=false. "
-                            "Do not add markdown."
-                        ),
-                    },
-                    {"role": "user", "content": text},
-                ],
-                **self._request_options(max_tokens=96, temperature=0),
+                messages=[{"role": "system", "content": NAME_PROMPT},
+                          {"role": "user", "content": payload}],
+                **self._request_options(max_tokens=128, temperature=0),
             )
-            content = response.choices[0].message.content or "{}"
+            content = self._message_text(response.choices[0].message.content)
         else:
-            prompt = (
-                "Extract the person's name from the phrase. A single first name is enough. "
-                "Return only JSON in this exact shape: "
-                '{"first_name":"...","last_name":"...","is_confident":true}.\n'
-                f"Phrase: {text}"
+            response = await asyncio.to_thread(
+                self.gemini_client.models.generate_content,
+                model=self.gemini_model, contents=NAME_PROMPT + "\n" + payload,
             )
-            loop = asyncio.get_event_loop()
-            res = await loop.run_in_executor(
-                None,
-                lambda: self.gemini_client.models.generate_content(
-                    model=self.gemini_model,
-                    contents=prompt,
-                )
-            )
-            content = res.text if res else "{}"
-
+            content = response.text if response else ""
         if self.alloma:
             content = content.replace("APST", "'")
-        content = content.strip().lstrip("```json").lstrip("```").rstrip("```").strip()
         try:
-            data = json.loads(content)
-        except Exception:
+            data = json.loads(re.sub(r"^```(?:json)?\s*|\s*```$", "", content.strip(), flags=re.I))
+        except ValueError:
             return None
-        if not data.get("first_name"):
-            return None
-        return data
+        return data if isinstance(data, dict) else None

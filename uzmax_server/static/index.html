@@ -3569,7 +3569,8 @@ function stopFaceCamera() {
 }
 
 async function startFaceCamera() {
-  stopFaceCamera();
+  // Starting the first stream must not cancel a name already given in chat.
+  if (faceEnabled || faceCamSt) stopFaceCamera();
   faceEnabled = true;
   document.getElementById('tgl-face').checked = true;
   const generation = faceCameraGeneration;

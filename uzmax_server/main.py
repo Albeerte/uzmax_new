@@ -86,7 +86,7 @@ from agent.face_encoder import FaceEncoder
 from agent.face_store import FaceVectorStore
 from agent.hand_serial import HandLink
 from agent.hospital_knowledge import HospitalKnowledge, clean as clean_medical
-from agent import medical_intent
+from agent import medical_intent, name_intake
 from agent.contextual_rag import ContextualRag
 from agent import voice_focus
 from agent.medicine_registry import MedicineRegistry
@@ -2349,27 +2349,6 @@ CHAT_TOOLS = [
             },
         },
     },
-    {
-        "type": "function",
-        "function": {
-            "name": "register_patient",
-            "description": (
-                "Yangi (tanilmagan) bemorni bazaga yozadi. Bemor ism (va iloji bo'lsa familiya) "
-                "aytib, u to'g'riligini tasdiqlagandan keyin chaqiring. Kamera yuzni ko'rib turishi kerak. "
-                "Bitta sifatli yuz kadri yetarli. Agar natijada reason='need_more_samples' qaytsa, "
-                "bemordan kameraga bir oz qarab turishini so'rang va keyin qayta chaqiring. "
-                "Bemor allaqachon tanilgan bo'lsa chaqirmang."
-            ),
-            "parameters": {
-                "type": "object",
-                "properties": {
-                    "first_name": {"type": "string", "description": "Bemor ismi."},
-                    "last_name": {"type": "string", "description": "Bemor familiyasi (ixtiyoriy)."},
-                },
-                "required": ["first_name"],
-            },
-        },
-    },
 ]
 
 
@@ -4306,16 +4285,8 @@ def build_system_prompt(current_person: dict | None, onboarding: bool, current_l
     if onboarding:
         return (
             base
-            + " Yangi, tanilmagan bemor bilan tanishyapsiz. Avval aynan shunday tanishtiring: "
-            + "'Assalomu alaykum! Men RoboMed shifoxona robotiman.' "
-            + "Keyin bemorni ro'yxatdan o'tkazish uchun ism va familiyasini so'rang. "
-            + "Bemor aytgan ismni tabiiy takrorlab tasdiqlating (masalan: 'Ismingiz Abdulla, to'g'rimi?'). "
-            + "Bemor tasdiqlagach (masalan 'ha'), register_patient funksiyasini ism va (bo'lsa) familiya bilan chaqiring. "
-            + "Agar bemor boshqa ism aytsa yoki tuzatsa, yangi ismni qabul qiling — avvalgi variantda qotib qolmang. "
-            + f"Ro'yxatdan o'tkazishdan oldin kamera kamida {required_registration_samples()} ta sifatli yuz kadrini yig'ishi kerak. "
-            + "Agar register_patient reason='need_more_samples' qaytarsa, bemordan bir oz kameraga qarab turishini so'rang, keyin qayta chaqiring. "
-            + "Ro'yxatdan o'tgani haqida faqat register_patient ok=true qaytargandan so'ng ayting. "
-            + "Keyingi savolingiz: 'Hol-ahvolingiz qanday, sizni nima bezovta qilyapti?' mazmunida bo'lsin."
+            + " Ism va familiyani alohida ro'yxatga olish jarayoni tekshiradi. "
+            + "Bemor ro'yxatdan o'tganini o'zingiz e'lon qilmang. Uning hozirgi savoliga javob bering."
         )
 
     if current_person:
@@ -4326,7 +4297,7 @@ def build_system_prompt(current_person: dict | None, onboarding: bool, current_l
             base
             + f" Siz bu odamni taniysiz: {full_name}. Agar bu suhbatning boshi bo'lsa, ismi bilan bir marta "
             + "iliq salomlashing va nima bezovta qilayotganini so'rang; aks holda salomsiz tabiiy davom eting. "
-            + "Bu bemor allaqachon ro'yxatdan o'tgan: ism-familiyasini qayta so'ramang, register_patient chaqirmang. "
+            + "Bu bemor allaqachon ro'yxatdan o'tgan: ism-familiyasini qayta so'ramang. "
             + "U 'meni ro'yxatga ol' desa, shifokor navbatiga yozilishni nazarda tutadi. "
             + "Yuzidan tanilganda tizim uning faol navbatini saqlaydi yoki qabul shifokoriga avtomatik navbat beradi. "
             + "Thermal skrining holatini faqat kerak bo'lsa qisqa ayting."
@@ -4560,54 +4531,18 @@ async def websocket_endpoint(websocket: WebSocket):
             }]
             samples = usable_face_samples(samples)
 
-        candidate = pending_registration.get("candidate_name")
-        if candidate:
-            full_name = f'{candidate.get("first_name", "")} {candidate.get("last_name", "")}'.strip()
-            if is_negative(name_text):
-                correction = parse_person_name_locally(name_text)
-                pending_registration.pop("candidate_name", None)
-                if correction and correction.get("first_name"):
-                    pending_registration["candidate_name"] = {
-                        "first_name": correction.get("first_name", ""),
-                        "last_name": correction.get("last_name", ""),
-                    }
-                    corrected_name = f'{correction.get("first_name", "")} {correction.get("last_name", "")}'.strip()
-                    return None, f"Sizning ism-familiyangiz {corrected_name}mi? To'g'ri bo'lsa ha, noto'g'ri bo'lsa yo'q deng."
-                return None, "Tushunarli. Iltimos, ism va familiyangizni qayta ayting."
-            if not is_affirmative(name_text):
-                return None, f"Sizning ism-familiyangiz {full_name}mi? To'g'ri bo'lsa ha, noto'g'ri bo'lsa yo'q deng."
-            needed_samples = required_registration_samples()
-            if len(samples) < needed_samples:
-                return None, f"Yuz namunasi hali kam. Iltimos kameraga qarang, kamida {needed_samples} ta yaxshi kadr kerak."
-            embedding = averaged_embedding(samples)
-            if not embedding and not SIMPLE_FACE_MODE:
-                return None, "Yuz embedding tayyor emas. Iltimos, kameraga qarab qayta urinib ko'ring."
-            best_sample = best_face_sample(samples)
-            pending_registration["embedding"] = embedding
-            pending_registration["snapshot_path"] = best_sample.get("snapshot_path")
-            extracted = candidate
-        else:
-            try:
-                extracted = await llm.extract_person_name(name_text)
-            except Exception as exc:
-                logger.warning("Name extraction via LLM failed: %s", safe_error(exc))
-                extracted = None
-            if not extracted:
-                extracted = parse_person_name_locally(name_text)
-            if not extracted or not extracted.get("first_name"):
-                return None, "Ismni tushunmadim. Iltimos, ism va familiyangizni ayting."
-            # last_name is optional: STT for Uzbek is imperfect, so don't loop forever
-            # demanding a surname. The confirmation step below lets the patient correct it.
-            pending_registration["candidate_name"] = {
-                "first_name": extracted.get("first_name", ""),
-                "last_name": extracted.get("last_name", ""),
-            }
-            full_name = f'{extracted.get("first_name", "")} {extracted.get("last_name", "")}'.strip()
-            return None, f"Sizning ism-familiyangiz {full_name}mi? To'g'ri bo'lsa ha, noto'g'ri bo'lsa yo'q deng."
-
-        if (not SIMPLE_FACE_MODE and not pending_registration.get("embedding")) or not pending_registration.get("snapshot_path"):
-            logger.warning("Pending registration is missing embedding or snapshot_path: %s", pending_registration.keys())
-            return None, "Yuz rasmi tayyor emas. Iltimos, kameraga qarab qayta urinib ko'ring."
+        extracted, question = await name_intake.step(llm, pending_registration, name_text, current_lang)
+        if not extracted:
+            return None, question
+        embedding = averaged_embedding(samples) if samples else []
+        if len(samples) < required_registration_samples() or (not SIMPLE_FACE_MODE and not embedding):
+            return None, {
+                "uz-UZ": "Iltimos, kameraga qarang. Yuzingiz ko‘ringach, tasdiqlash uchun “ha” deng.",
+                "en-US": "Please look at the camera. When your face appears, say yes to confirm.",
+                "ru-RU": "Посмотрите в камеру. Когда появится лицо, скажите «да» для подтверждения.",
+            }[current_lang]
+        pending_registration["embedding"] = embedding
+        pending_registration["snapshot_path"] = best_face_sample(samples)["snapshot_path"]
 
         current_person = register_face_person(
             pending_registration.get("embedding") or [],
@@ -4680,6 +4615,10 @@ async def websocket_endpoint(websocket: WebSocket):
         })
         return item
 
+    async def ask_patient_name():
+        await refresh_llm_configuration()
+        return await name_intake.greeting(llm, current_lang, patient_greeting(None, current_lang))
+
     async def start_new_patient_registration() -> str:
         nonlocal current_person, pending_registration, manual_registration_id
         nonlocal last_auto_greet_key, last_auto_greet_at
@@ -4697,20 +4636,34 @@ async def websocket_endpoint(websocket: WebSocket):
         messages[:] = [{"role": "system", "content": build_system_prompt(None, True, current_lang)}]
         await websocket.send_json({"type": "interrupt", "reset_input": True, "clear_queue": True})
         await websocket.send_json({"type": "registration_started", "registration_id": manual_registration_id})
-        return patient_greeting(None, current_lang)
+        return await ask_patient_name()
 
     async def registration_reply_for(text: str) -> str | None:
+        nonlocal pending_registration, last_auto_greet_key, last_auto_greet_at
         if is_new_patient_request(text):
             return await start_new_patient_registration()
         # Information and emergencies remain available during name intake.
         insight = HOSPITAL.respond(text, deepcopy(hospital_context), current_lang,
                                    patient_display_name(current_person) if current_person else '')
         if insight:
+            if pending_registration:
+                pending_registration["awaiting_name_confirmation"] = False
             if insight.get('action') == 'book' and not current_person:
                 return patient_greeting(None, current_lang) if pending_registration else await start_new_patient_registration()
             return None
+        if not pending_registration and not current_person and (
+                is_patient_greeting(text) or name_intake.introduces_self(text)):
+            pending_registration = {"samples": []}
+            last_auto_greet_key = "unknown_patient"
+            last_auto_greet_at = time.time()
+            if is_patient_greeting(text):
+                return await ask_patient_name()
         if not pending_registration:
             return None
+        if is_patient_greeting(text):
+            candidate = pending_registration.get("candidate_name", {})
+            pending_registration["awaiting_name_confirmation"] = name_intake.requested(candidate) == "confirm"
+            return name_intake.prompt(candidate, current_lang)
         person, message = await register_pending_person(text)
         if person:
             await publish_registered_patient(person)
@@ -4812,73 +4765,6 @@ async def websocket_endpoint(websocket: WebSocket):
         sentence_buf    = ""
 
         async def chat_tool_executor(name: str, args: dict) -> dict:
-            nonlocal current_person, pending_registration
-            if name == "register_patient":
-                if current_person:
-                    return {"ok": True, "already_registered": True,
-                            "person_id": current_person["person_id"],
-                            "full_name": patient_display_name(current_person)}
-                if not pending_registration:
-                    return {"ok": False, "reason": "no_face",
-                            "message": "Yuz hali aniqlanmadi. Bemordan kameraga qarashini so'rang."}
-                first_name = str(args.get("first_name", "")).strip()
-                last_name = str(args.get("last_name", "")).strip()
-                if not first_name:
-                    return {"ok": False, "reason": "no_name", "message": "Ism kerak."}
-                samples = usable_face_samples(list(pending_registration.get("samples") or []))
-                if not samples and pending_registration.get("embedding"):
-                    samples = [{
-                        "embedding": pending_registration.get("embedding"),
-                        "snapshot_path": pending_registration.get("snapshot_path"),
-                        "quality": pending_registration.get("quality") or {},
-                    }]
-                    samples = usable_face_samples(samples)
-                needed_samples = required_registration_samples()
-                if len(samples) < needed_samples:
-                    return {"ok": False, "reason": "need_more_samples",
-                            "have": len(samples), "needed": needed_samples,
-                            "message": f"Yuz namunasi kam ({len(samples)}/{needed_samples}). "
-                                       "Bemor bir oz kameraga qarab tursin."}
-                embedding = averaged_embedding(samples)
-                if not embedding and not SIMPLE_FACE_MODE:
-                    return {"ok": False, "reason": "no_embedding", "message": "Yuz embedding tayyor emas."}
-                best_sample = best_face_sample(samples)
-                snapshot_path = best_sample.get("snapshot_path")
-                person = register_face_person(
-                    embedding,
-                    first_name,
-                    last_name,
-                    snapshot_path,
-                    compact_thermal_screening(pending_registration.get("thermal")),
-                    force_new=bool(manual_registration_id),
-                )
-                permanent_snapshot = persist_registered_face_snapshot(snapshot_path, person["person_id"])
-                if permanent_snapshot:
-                    try:
-                        get_face_store().add_snapshot(person["person_id"], permanent_snapshot)
-                    except Exception:
-                        pass
-                    person["snapshots"] = [permanent_snapshot]
-                    upsert_registered_face_registry(person, permanent_snapshot)
-                    permanent_path = Path(permanent_snapshot)
-                    for sample in samples:
-                        pending_path = Path(sample.get("snapshot_path") or "")
-                        if pending_path.exists() and pending_path.name.startswith("pending_") and pending_path != permanent_path:
-                            try:
-                                pending_path.unlink()
-                            except OSError:
-                                logger.warning("Could not delete pending face snapshot: %s", pending_path)
-                current_person = person
-                registered_sample_paths.update(sample.get("snapshot_path") for sample in samples)
-                pending_registration = None
-                await publish_registered_patient(person)
-                return {
-                    "ok": True,
-                    "full_name": person.get("full_name") or f"{first_name} {last_name}".strip(),
-                    "person_id": person.get("person_id"),
-                    "thermal": latest_thermal_text(person),
-                    "next_instruction": "Ro'yxatdan o'tganini qisqa tasdiqlang. Faqat bitta savol bering: Sizni nima bezovta qilyapti?",
-                }
             if name == "find_doctor":
                 symptoms = str(args.get("symptoms", "")).strip()
                 if is_emergency_case(symptoms):
@@ -5162,7 +5048,7 @@ async def websocket_endpoint(websocket: WebSocket):
                             continue
                         current_person = None
                         if not pending_registration:
-                            pending_registration = incoming_pending
+                            pending_registration = {"samples": []}
                         samples = list(pending_registration.get("samples") or [])
                         seen_snapshots = {sample.get("snapshot_path") for sample in samples}
                         for sample in incoming_samples:
@@ -5214,6 +5100,9 @@ async def websocket_endpoint(websocket: WebSocket):
                             # continuing the conversation rather than re-greeting.
                             last_auto_greet_at = now
 
+                        if should_greet and greet_key == "unknown_patient":
+                            greeting = (name_intake.prompt(pending_registration["candidate_name"], current_lang)
+                                        if pending_registration.get("candidate_name") else await ask_patient_name())
                         if should_greet:
                             if is_responding:
                                 force_cancel_response()

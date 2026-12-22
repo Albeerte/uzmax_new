@@ -18,7 +18,7 @@ os.chdir(original_cwd)
 
 
 class OfflineChat:
-    async def extract_person_name(self, text):
+    async def extract_person_name(self, text, *, requested="both"):
         raise RuntimeError("Cloud unavailable in regression test")
 
     async def get_response_stream(self, *args, **kwargs):
@@ -623,6 +623,69 @@ class PatientCheckInTests(unittest.TestCase):
             self.assertIn('oldinga engashing',spoken)
             self.assertNotIn('kuyish',spoken.lower())
 
+    def test_voice_name_intake_correction_and_explicit_confirmation(self):
+        calls = []
+        class Intake(OfflineChat):
+            async def extract_person_name(self, text, *, requested):
+                calls.append((text, requested))
+                result = {
+                    '': {'question': 'Iltimos, ism va familiyangizni aytasizmi?'},
+                    'Ismim Raʼno': {'first_name': "Ra'no", 'question': 'Familiyangiz nima?'},
+                    'Gʻulomova': {'last_name': 'Gulomova'},
+                    'Ha, lekin ismim Madina': {'first_name': 'Madina'},
+                }
+                return dict(result[text], is_confident=True)
+
+        class Speech:
+            def __init__(self, *args): pass
+            def start(self): pass
+            def feed(self, pcm): pass
+            async def finish(self): return 'Ismim Raʼno'
+
+        with patch.object(server, "OpenAIClient", Intake), \
+                patch.dict(os.environ, {"STT_PROVIDER": "yandex_stream"}), \
+                patch.object(server, "SttStreamingSession", Speech), \
+                self.client.websocket_connect("/ws/chat") as ws:
+            ws.send_json({"type":"set_settings", "live_mode":True})
+            def ask(text):
+                ws.send_json({"type":"text_message", "text":text})
+                return self.read_response(ws)[0]
+            self.assertIn('ism va familiyangizni aytasizmi?', ask('salom'))
+            ws.send_json({"type":"start_speech"})
+            ws.send_bytes(bytes(3200))
+            ws.send_json({"type":"end_speech"})
+            self.assertEqual(self.read_response(ws)[0], 'Familiyangiz nima?')
+            self.assertIn("Ra'no, familiyangiz G'ulomova", ask('Gʻulomova'))
+            self.assertIn("Madina, familiyangiz G'ulomova", ask('Ha, lekin ismim Madina'))
+            self.assertEqual([f for _, f in calls], ['start', 'both', 'last_name', 'confirm'])
+            self.assertIn("kameraga", ask('ha'))
+            self.assertEqual(server.load_doctor_queue(), [])
+            snapshot = server.REGISTER_FACES_DIR / "pending_voice.jpg"
+            cv2.imwrite(str(snapshot), np.zeros((160, 160, 3), dtype=np.uint8))
+            sample = {"embedding": [0., 1., 0.], "snapshot_path": str(snapshot), "quality": {"ok": True}}
+            ws.send_json({"type":"face_identity","pending_registration":{
+                "samples":[sample], "candidate_name":{"first_name":"Fake","last_name":"Injected"}}})
+            self.assertIn("Madina G'ulomova", ask('toʻgʻri albatta'))
+            self.assertEqual(len(server.load_doctor_queue()), 1)
+
+    def test_uncertain_and_invented_names_cannot_be_confirmed(self):
+        with patch.object(OfflineChat, 'extract_person_name') as extract, \
+                self.client.websocket_connect('/ws/chat') as ws:
+            ws.send_json({'type':'set_settings','live_mode':True})
+            def ask(text):
+                ws.send_json({'type':'text_message','text':text})
+                return self.read_response(ws)[0]
+            extract.return_value = {'first_name':'Karim','last_name':'Valiyev','is_confident':True}
+            self.assertNotIn('Karim', ask('Ismim Sardor'))
+            extract.return_value = {'first_name':'Sardor','last_name':'Olimov','is_confident':False}
+            self.assertNotIn('Sardor', ask('Sardor Olimov'))
+            self.assertIn('ism va familiya', ask('ha'))
+            extract.return_value = {'first_name':'Sardor','last_name':'Olimov','is_confident':True}
+            self.assertIn('Sardor', ask('Olimov Sardor'))
+            self.assertIn('ism va familiya', ask("yo‘q"))
+            self.assertIn('ism va familiya', ask('ha'))
+            self.assertFalse(server.load_doctor_queue())
+
     def test_registration_handoff_stale_frame_and_returning_face(self):
         image = np.random.default_rng(7).integers(0, 255, (160, 160, 3), dtype=np.uint8)
         snapshot = server.REGISTER_FACES_DIR / "pending_test.jpg"
@@ -634,11 +697,11 @@ class PatientCheckInTests(unittest.TestCase):
             ws.send_json(pending)
             self.assertIn("ism va familiyangizni", self.read_response(ws)[0])
             ws.send_json({"type": "text_message", "text": "xarilov jamshid"})
-            self.assertIn("Xarilov Jamshidmi", self.read_response(ws)[0])
+            self.assertIn("Ismingiz Jamshid, familiyangiz Xarilov", self.read_response(ws)[0])
             ws.send_json({"type": "text_message", "text": "ha"})
             text, events = self.read_response(ws)
             self.assertIn("ro'yxatdan o'tdingiz", text)
-            self.assertEqual(text.count("Xarilov Jamshid"), 1)
+            self.assertEqual(text.count("Jamshid Xarilov"), 1)
             self.assertNotIn("navbat", text.lower())
             self.assertEqual(text.count("?"), 1)
             registered = next(event for event in events if event["type"] == "patient_registered")
@@ -663,7 +726,7 @@ class PatientCheckInTests(unittest.TestCase):
             ws.send_json({"type": "set_settings", "live_mode": True})
             ws.send_json({"type": "face_identity", "person": result["person"]})
             text, events = self.read_response(ws)
-            self.assertEqual(text, "Assalomu alaykum, Xarilov Jamshid! O‘zingizni qanday his qilyapsiz?")
+            self.assertEqual(text, "Assalomu alaykum, Jamshid Xarilov! O‘zingizni qanday his qilyapsiz?")
             ticket = next(e["queue"] for e in events if e["type"] == "queue_updated")
             self.assertEqual(ticket["person_id"], person["person_id"])
             ws.send_json({"type":"text_message", "text":"Navbatim nechanchi?"})

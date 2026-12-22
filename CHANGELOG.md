@@ -1,5 +1,11 @@
 # RoboMed changes
 
+## v2026.12.22.1 — 2026-12-22
+
+- Use one LLM-guided name intake flow for speech and text. Ask for missing fields, recognise surname-first answers and keep the other field during corrections. Send the current reply and requested field to the configured model without the patient record.
+- Verify proposed names against the user's words. Require both names, explicit confirmation and usable face samples before saving. Preserve the pending name when starting the camera.
+- Passed 91 automated checks and smoke-tested the public chat with synthetic Yandex speech, OpenRouter, a typed correction and a missing camera. Physical microphone and face enrollment were not tested.
+
 ## v2026.12.21.12 — 2026-12-21
 
 - Pair trusted browsers to the running local kiosk via a single-use QR code. Share camera recognition, registration, queue, map and voice chat while keeping administrative controls local.

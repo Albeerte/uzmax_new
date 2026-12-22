@@ -133,6 +133,15 @@ test('a camera opened after being switched off is released without starting dete
   assert.equal(session.timers.length, 0);
 });
 
+test('turning on the camera after introducing yourself preserves registration', async () => {
+  const session = cameraSession();
+  session.run("faceEnabled = false; registrationSessionId = 'intake';");
+  session.context.navigator.mediaDevices.getUserMedia = async () => new Promise(() => {});
+  session.run('startFaceCamera()');
+  assert.equal(session.run('registrationSessionId'), 'intake');
+  assert.equal(session.sent.some(m => m.type === 'person_left'), false);
+});
+
 test('busy camera and playback failures leave no stream or checked toggle', async () => {
   const session = cameraSession();
   session.context.navigator.mediaDevices.getUserMedia = async () => {
