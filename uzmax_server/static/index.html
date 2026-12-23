@@ -877,7 +877,7 @@
               Jonli suhbat
             </label>
             <label class="tgl-group">
-              <label class="tgl"><input type="checkbox" id="tgl-interrupt" checked><span class="tgl-track"></span></label>
+              <label class="tgl"><input type="checkbox" id="tgl-interrupt"><span class="tgl-track"></span></label>
               Gapni bo‘lish
             </label>
           </div>
@@ -2299,7 +2299,9 @@ let ws = null, audioCtx = null, mediaStream = null, processor = null, micSource 
 let pendingChatMessages = [];
 let isListening = false, isAgentSpeaking = false;
 let audioQ = [], playingAudio = false, currentRespId = null;
-let liveMode = false, allowInterrupt = true;
+let liveMode = false, allowInterrupt = false;
+let postPlaybackMicTimer = null;
+const POST_PLAYBACK_COOLDOWN_MS = 650;
 let manualMode = false, openingMic = false, micRevision = 0, awaitingTranscript = false;
 let faceStartedVoice = false, voicePaused = false;
 const voiceGate = new VoiceGate();
@@ -2438,9 +2440,13 @@ function wsInit() {
         receivedTtsAudioForResponse = false;
         browserSpeechQueue = [];
         pendingAutoListen = false;
+        clearTimeout(postPlaybackMicTimer);
+        postPlaybackMicTimer = null;
+        voiceGate.reset();
         stopAudioPlayback();
         micState('speaking');
         if (liveMode && allowInterrupt) startRec();
+        else releaseMic();
         setStreamText('');
         break;
       case 'llm_partial':
@@ -2586,6 +2592,8 @@ function stopAudioPlayback() {
 }
 
 function cancelPlayback() {
+  clearTimeout(postPlaybackMicTimer);
+  postPlaybackMicTimer = null;
   stopAudioPlayback();
   isAgentSpeaking = false;
   currentRespId = null;
@@ -2597,10 +2605,17 @@ function finishAssistantPlayback() {
   playingAudio = false;
   isAgentSpeaking = false;
   currentRespId = null;
+  voiceGate.reset();
+  clearTimeout(postPlaybackMicTimer);
+  postPlaybackMicTimer = null;
   micState(isListening ? 'listening' : 'idle');
   if (liveMode) {
     pendingAutoListen = true;
-    maybeAutoListen();
+    // Wait for speaker tail/room echo to decay before reopening the mic.
+    postPlaybackMicTimer = setTimeout(() => {
+      postPlaybackMicTimer = null;
+      maybeAutoListen();
+    }, POST_PLAYBACK_COOLDOWN_MS);
   }
 }
 
@@ -2615,7 +2630,7 @@ function commitAssistantText() {
 }
 
 function maybeAutoListen() {
-  if (!pendingAutoListen || !liveMode || isAgentSpeaking || playingAudio || audioQ.length || browserSpeechSpeaking) return;
+  if (!pendingAutoListen || !liveMode || isAgentSpeaking || playingAudio || audioQ.length || browserSpeechSpeaking || postPlaybackMicTimer) return;
   pendingAutoListen = false;
   if (isListening) {
     if (!awaitingTranscript) micState('listening');
@@ -3023,6 +3038,7 @@ document.getElementById('tgl-interrupt').addEventListener('change', function() {
   sendChatJson({type:'set_settings',live_mode:liveMode,allow_interrupt:allowInterrupt});
   if (isAgentSpeaking) {
     if (liveMode && allowInterrupt) startRec();
+    else releaseMic();
     micState('speaking');
   }
 });

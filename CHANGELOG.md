@@ -1,5 +1,11 @@
 # RoboMed changes
 
+## v2026.12.23.6 — 2026-12-23
+
+- Prevented the robot from hearing its own TTS output: defaulted **Gapni bo‘lish** (`allowInterrupt`) to off for speakerphone kiosk use, released the microphone completely on `response_started` when interruption is off, reset `VoiceGate` buffers, and added a 650 ms post-playback echo cooldown before reopening the mic.
+- Blocked stray `start_speech` and PCM audio frames on the backend WebSocket while responding with `allow_interrupt=False`, so speaker audio cannot open or feed STT during playback.
+- Added browser regression test for mic release during playback and cooldown gating. Physical Raspberry Pi speaker/microphone room testing remains unverified.
+
 ## v2026.12.23.5 — 2026-12-23
 
 - Collapsed the `Camera · Face ID` controls (`Enable`, `Yangi bemor`, `Bekor qilish`, `Reset`) behind a compact gear toggle (`#cam-ctrl-btn`) in the card header so the kiosk view stays clean by default while keeping every control accessible.

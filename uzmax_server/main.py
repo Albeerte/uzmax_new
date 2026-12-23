@@ -4892,6 +4892,8 @@ async def websocket_endpoint(websocket: WebSocket):
             data = await websocket.receive()
 
             if "bytes" in data:
+                if is_responding and not allow_interrupt:
+                    continue
                 if is_responding and allow_interrupt:
                     force_cancel_response()
                     await websocket.send_json({"type": "interrupt"})
@@ -4921,6 +4923,8 @@ async def websocket_endpoint(websocket: WebSocket):
                     allow_interrupt = msg.get("allow_interrupt", False)
 
                 elif msg_type == "start_speech":
+                    if is_responding and not allow_interrupt:
+                        continue
                     if active_response_task and allow_interrupt:
                         force_cancel_response()
                         await websocket.send_json({"type": "interrupt"})

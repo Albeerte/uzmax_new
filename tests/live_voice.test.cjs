@@ -104,3 +104,42 @@ test('browser sends a full voice turn with no noise focus request or noise contr
   assert.equal(frames.length, 20);
   assert.equal(vm.runInContext('awaitingTranscript', context), true);
 });
+
+test('echo guard defaults interrupt off, releases mic during playback, and waits after playback', () => {
+  const html = fs.readFileSync(require.resolve('../uzmax_server/static/index.html'), 'utf8');
+  assert.ok(/<input type="checkbox" id="tgl-interrupt">/.test(html));
+  assert.ok(html.includes('let liveMode = false, allowInterrupt = false;'));
+  assert.ok(html.includes('else releaseMic();'));
+  const snippet = html.slice(html.indexOf('function cancelPlayback()'), html.indexOf('function commitAssistantText()'));
+  const timers = [];
+  let started = 0;
+  const ctx = vm.createContext({
+    POST_PLAYBACK_COOLDOWN_MS: 650,
+    liveMode: true,
+    isListening: false,
+    isAgentSpeaking: true,
+    playingAudio: true,
+    audioQ: [],
+    browserSpeechSpeaking: false,
+    awaitingTranscript: false,
+    currentRespId: 'r1',
+    ttsStreamEnded: true,
+    llmStreamDone: true,
+    pendingAutoListen: false,
+    postPlaybackMicTimer: null,
+    voiceGate: { reset() {} },
+    stopAudioPlayback() {},
+    setStreamText() {},
+    micState() {},
+    maybeAutoListen() { started++; },
+    setTimeout(fn, ms) { timers.push({ fn, ms }); return timers.length; },
+    clearTimeout() {},
+  });
+  vm.runInContext(snippet, ctx);
+  vm.runInContext('finishAssistantPlayback()', ctx);
+  assert.equal(started, 0);
+  assert.equal(timers.length, 1);
+  assert.equal(timers[0].ms, 650);
+  timers[0].fn();
+  assert.equal(started, 1);
+});
