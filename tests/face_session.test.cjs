@@ -253,4 +253,10 @@ test('camera retries with basic constraints and shows placeholder retry UI on er
   assert.equal(session.elements.get('cam-placeholder').hidden, true);
   assert.match(html, /id="cam-placeholder"/);
   assert.match(html, /id="cam-retry-btn"/);
+  assert.match(html, /id="cam-controls" hidden/);
+  assert.match(html, /id="cam-ctrl-btn"[\s\S]*?aria-controls="cam-controls"/);
+  session.run("setFaceUi('error', null, 'Denied')");
+  assert.equal(session.elements.get('person-row').style.display, 'none');
+  session.run("setFaceUi('known', {full_name:'Ali Valiyev'})");
+  assert.equal(session.elements.get('person-row').style.display, 'flex');
 });

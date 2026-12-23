@@ -666,7 +666,7 @@
       .patients-summary{grid-template-columns:1fr;}
     }
   </style>
-  <link rel="stylesheet" href="/static/viewport.css?v=20261223b">
+  <link rel="stylesheet" href="/static/viewport.css?v=20261223c">
 </head>
 <body>
 
@@ -764,19 +764,22 @@
       <div class="card camera-card">
         <div class="card-head">
           <span class="card-title"><svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8a2 2 0 0 1 2-2h2l1.5-2h5L16 6h2a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z"/><circle cx="12" cy="13" r="3.5"/></svg>Camera · Face ID</span>
-          <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
-            <label class="tgl-group">
-              <label class="tgl"><input type="checkbox" id="tgl-face" aria-label="Enable Face ID"><span class="tgl-track"></span></label>
-              Enable
-            </label>
+          <div class="cam-head-right">
             <span class="badge b-muted" id="face-badge">Standby</span>
-            <button class="btn btn-red btn-sm" id="face-reset-btn" onclick="resetFaceId()">Reset</button>
+            <button type="button" class="btn btn-ghost btn-sm cam-ctrl-toggle" id="cam-ctrl-btn" aria-expanded="false" aria-controls="cam-controls" onclick="toggleCamControls()" title="Kamera boshqaruvi">
+              <svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.08a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.08a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.08a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+            </button>
           </div>
         </div>
-        <!-- Person row (shown when identified) -->
-        <div class="cam-actions-row">
+        <!-- Collapsible camera controls (hidden by default for a clean kiosk view) -->
+        <div class="cam-actions-row" id="cam-controls" hidden>
+          <label class="tgl-group">
+            <label class="tgl"><input type="checkbox" id="tgl-face" aria-label="Enable Face ID"><span class="tgl-track"></span></label>
+            Enable
+          </label>
           <button class="btn btn-blue btn-sm" id="new-patient-btn" onclick="startNewPatient()" disabled>Yangi bemor</button>
           <button class="btn btn-ghost btn-sm" id="cancel-registration-btn" onclick="cancelNewPatient()" hidden>Bekor qilish</button>
+          <button class="btn btn-red btn-sm" id="face-reset-btn" onclick="resetFaceId()" style="margin-left:auto;">Reset</button>
         </div>
         <div class="person-row" id="person-row" style="display:none;">
           <div class="p-avatar" id="p-avatar"><svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 20a8 8 0 0 1 16 0"/></svg></div>
@@ -3331,6 +3334,7 @@ const CAM_OFF_SVG = '<svg viewBox="0 0 24 24" width="26" height="26" fill="none"
   if (state === 'scanning') {
     badge.textContent = 'Scanning';
     badge.className = 'badge b-blue';
+    row.style.display = 'none';
     name.textContent = 'Looking for person';
     sub.textContent = 'Camera is checking face ID';
     avatar.innerHTML = AVATAR_USER_SVG;
@@ -3339,6 +3343,7 @@ const CAM_OFF_SVG = '<svg viewBox="0 0 24 24" width="26" height="26" fill="none"
     const fullName = person?.full_name || `${person?.first_name || ''} ${person?.last_name || ''}`.trim() || 'Known patient';
     badge.textContent = `Person: ${fullName}`;
     badge.className = 'badge b-green';
+    row.style.display = 'flex';
     name.textContent = fullName;
     sub.textContent = detail || `Face score: ${person?.score ?? '—'}`;
     avatar.innerHTML = AVATAR_KNOWN_SVG;
@@ -3347,6 +3352,7 @@ const CAM_OFF_SVG = '<svg viewBox="0 0 24 24" width="26" height="26" fill="none"
   } else if (state === 'unknown') {
     badge.textContent = 'New person';
     badge.className = 'badge b-orange';
+    row.style.display = 'flex';
     name.textContent = 'Yangi bemor';
     sub.textContent = detail || "Ro'yxatdan o'tkazish kutilmoqda";
     avatar.innerHTML = AVATAR_USER_SVG;
@@ -3355,6 +3361,7 @@ const CAM_OFF_SVG = '<svg viewBox="0 0 24 24" width="26" height="26" fill="none"
   } else if (state === 'empty') {
     badge.textContent = 'No person';
     badge.className = 'badge b-muted';
+    row.style.display = 'none';
     name.textContent = 'Odam topilmadi';
     sub.textContent = "Kamera oldida odam ko'rinmadi";
     avatar.innerHTML = AVATAR_USER_SVG;
@@ -3363,6 +3370,7 @@ const CAM_OFF_SVG = '<svg viewBox="0 0 24 24" width="26" height="26" fill="none"
   } else if (state === 'error') {
     badge.textContent = 'Face ID error';
     badge.className = 'badge b-red';
+    row.style.display = 'none';
     name.textContent = 'Face ID ishlamadi';
     sub.textContent = detail || 'Settings yoki kamera holatini tekshiring';
     avatar.innerHTML = AVATAR_USER_SVG;
@@ -3590,6 +3598,15 @@ function notifyFaceIdentity(face) {
   }
 
   setFaceUi('empty');
+}
+
+function toggleCamControls() {
+  const panel = document.getElementById('cam-controls');
+  const btn = document.getElementById('cam-ctrl-btn');
+  if (!panel) return;
+  const open = panel.hidden;
+  panel.hidden = !open;
+  if (btn) btn.setAttribute('aria-expanded', String(open));
 }
 
 function resetRegistrationView(sessionId) {

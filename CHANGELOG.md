@@ -1,5 +1,11 @@
 # RoboMed changes
 
+## v2026.12.23.5 — 2026-12-23
+
+- Collapsed the `Camera · Face ID` controls (`Enable`, `Yangi bemor`, `Bekor qilish`, `Reset`) behind a compact gear toggle (`#cam-ctrl-btn`) in the card header so the kiosk view stays clean by default while keeping every control accessible.
+- Hidden the redundant `#person-row` banner during `standby`, `scanning`, `empty` and `error` states (shown only when a patient is recognized or being registered), giving the camera feed more space and avoiding duplicate error messages.
+- Passed JS/Python automated checks and verified live served assets on `127.0.0.1:1324`. Physical Pi display check remains unverified.
+
 ## v2026.12.23.4 — 2026-12-23
 
 - Replaced the blank dark camera box on standby/error with a themed status overlay (`#cam-placeholder`) showing camera icon, clear Uzbek permission/status guidance and a **Kamerani yoqish / Qayta urinish** action button.

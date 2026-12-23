@@ -149,14 +149,30 @@ nav {
   color: var(--text2);
   cursor: pointer;
 }
-.cam-actions-row {
+.cam-head-right {
   display: flex;
   align-items: center;
   gap: 6px;
+}
+.cam-ctrl-toggle {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border-radius: 7px;
+}
+.cam-ctrl-toggle[aria-expanded="true"] {
+  background: var(--brand-lt);
+  border-color: var(--brand);
+  color: var(--brand);
+}
+.cam-actions-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   padding: 7px 12px;
   flex-wrap: wrap;
   border-bottom: 1px solid var(--border);
-  background: var(--surface);
+  background: var(--card2);
 }
 .page {
   position: relative;
