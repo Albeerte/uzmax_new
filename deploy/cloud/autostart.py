@@ -45,8 +45,11 @@ def service_text(root, user, home):
     if any(c in directory for c in "\r\n\0"):
         raise ValueError("Newlines are not supported in installation paths")
     directory = directory.replace("%", "%%")
+    # systemd restricts characters in the executable name more than in its
+    # arguments. Use the fixed system shell and pass the repository launcher
+    # as an argument, so spaces/quotes/dollar signs in the checkout stay literal.
     command = " ".join(systemd_quote(p, command=True) for p in (
-        root / ".venv/bin/python", "-u", root / "deploy/cloud/run.py", "--port", "1324"))
+        "/bin/bash", root / "START_RPI5_CLOUD.sh", "--port", "1324"))
     return (
         "# Managed by RoboMed deploy/cloud/autostart.py\n"
         "[Unit]\nDescription=RoboMed API voice server\n"
