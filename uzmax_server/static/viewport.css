@@ -15,15 +15,149 @@ body {
 [hidden] { display: none !important; }
 nav {
   position: relative;
-  flex: 0 0 56px;
-  min-height: 56px;
-  padding-inline: 16px;
+  flex: 0 0 52px;
+  min-height: 52px;
+  height: 52px;
+  padding-inline: 14px;
+  justify-content: space-between;
 }
 .nav-logo, .nav-right { flex-shrink: 0; }
-.nav-logo { white-space: nowrap; margin-right: 16px; }
-.page-tabs { min-width: 0; overflow-x: auto; scrollbar-width: none; }
-.page-tabs::-webkit-scrollbar { display: none; }
-.page-tab { flex-shrink: 0; white-space: nowrap; padding-inline: 12px; }
+.nav-logo { white-space: nowrap; margin-right: 12px; gap: 8px; }
+.nav-logo-dot { width: 30px; height: 30px; border-radius: 8px; flex-shrink: 0; }
+.nav-current {
+  display: inline-flex; align-items: center;
+  padding: 3px 10px; border-radius: 999px;
+  background: var(--brand-lt); color: var(--brand);
+  font-size: .74rem; font-weight: 700; letter-spacing: 0;
+  white-space: nowrap;
+}
+.ui-ico {
+  width: 14px; height: 14px; flex-shrink: 0;
+  stroke: currentColor; fill: none; stroke-width: 2;
+  stroke-linecap: round; stroke-linejoin: round;
+}
+.card-title { display: inline-flex; align-items: center; gap: 6px; overflow-wrap: anywhere; }
+.menu-toggle-btn {
+  display: inline-flex; align-items: center; gap: 7px;
+  height: 34px; padding: 0 12px;
+  border: 1px solid var(--border2); border-radius: 9px;
+  background: var(--surface); color: var(--text);
+  font-family: inherit; font-size: .82rem; font-weight: 700;
+  cursor: pointer; transition: background .13s ease, border-color .13s ease, color .13s ease;
+  anchor-name: --nav-menu-btn;
+}
+.menu-toggle-btn:hover,
+.menu-toggle-btn[aria-expanded="true"] {
+  background: var(--brand-lt); border-color: var(--brand); color: var(--brand);
+}
+.menu-toggle-btn svg {
+  width: 16px; height: 16px; stroke: currentColor; fill: none;
+  stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round;
+}
+.menu-toggle-btn .menu-icon-close { display: none; }
+.menu-toggle-btn[aria-expanded="true"] .menu-icon-open { display: none; }
+.menu-toggle-btn[aria-expanded="true"] .menu-icon-close { display: block; }
+.nav-menu-panel {
+  position: fixed;
+  inset: auto;
+  top: 58px;
+  right: 14px;
+  margin: 0;
+  padding: 8px;
+  width: min(268px, calc(100vw - 24px));
+  max-height: calc(100dvh - 72px);
+  overflow: auto;
+  background: var(--surface);
+  border: 1px solid var(--border2);
+  border-radius: 12px;
+  box-shadow: var(--shadow-md);
+  z-index: 400;
+}
+.nav-menu-panel:not([popover]) { display: none; }
+.nav-menu-panel:not([popover]).is-open { display: block; }
+@supports (position-area: block-end) {
+  .nav-menu-panel[popover] {
+    position-anchor: --nav-menu-btn;
+    position-area: block-end span-inline-start;
+    position-try-fallbacks: flip-inline, flip-block;
+    top: auto;
+    right: auto;
+    margin-top: 6px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .nav-menu-panel[popover] {
+    opacity: 0;
+    translate: 0 -6px;
+    transition: opacity, translate, display, overlay;
+    transition-duration: .14s;
+    transition-behavior: allow-discrete;
+  }
+  .nav-menu-panel[popover]:popover-open {
+    opacity: 1;
+    translate: 0 0;
+    transition-duration: .11s;
+    @starting-style { opacity: 0; translate: 0 -6px; }
+  }
+}
+.page-tabs {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  flex: none;
+  min-width: 0;
+  overflow: visible;
+}
+.page-tab {
+  position: relative;
+  width: 100%;
+  justify-content: flex-start;
+  padding: 10px 12px;
+  border-radius: 8px;
+  font-size: .86rem;
+  font-weight: 600;
+  color: var(--text2);
+  flex-shrink: 0;
+  white-space: nowrap;
+  gap: 10px;
+}
+.page-tab .ui-ico { width: 16px; height: 16px; color: var(--muted); }
+.page-tab.active .ui-ico,
+.page-tab[aria-current="page"] .ui-ico { color: var(--brand); }
+.page-tab[aria-current="page"]::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 7px;
+  bottom: 7px;
+  width: 3px;
+  border-radius: 999px;
+  background: var(--brand);
+}
+.page-tab .tab-dot { margin-left: auto; }
+.nav-menu-footer {
+  margin-top: 8px;
+  padding: 8px 6px 2px;
+  border-top: 1px solid var(--border);
+}
+.nav-autostart-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: .78rem;
+  font-weight: 600;
+  color: var(--text2);
+  cursor: pointer;
+}
+.cam-actions-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 12px;
+  flex-wrap: wrap;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+}
 .page {
   position: relative;
   padding: 12px;
@@ -34,7 +168,7 @@ nav {
 .page.active { display: flex; flex: 1 1 0; flex-direction: column; }
 .g3, .g2 { min-width: 0; min-height: 0; gap: 12px; align-items: stretch; }
 .g3 {
-  grid-template-columns: minmax(270px, .9fr) minmax(340px, 1.5fr) minmax(240px, .8fr);
+  grid-template-columns: minmax(270px, .95fr) minmax(360px, 1.45fr) minmax(255px, .88fr);
   flex: 1 1 0;
 }
 .g3 > .col:last-child { grid-column: auto; }
@@ -62,12 +196,12 @@ nav {
 .person-row { padding: 8px 12px; gap: 8px; }
 .person-row > div:last-child { min-width: 0; }
 .p-name, .p-sub { overflow-wrap: anywhere; }
-.p-avatar { width: 34px; height: 34px; font-size: 17px; }
-#thermal-live { flex: 1 1 0; min-height: 0; overflow: hidden; }
-#thermal-canvas { height: calc(100% - 56px); aspect-ratio: auto !important; object-fit: contain; background: #1e293b; }
-.thermal-stats { height: 56px; }
-.t-stat { padding: 8px 3px; }
-.t-val { font-size: 1rem; }
+.p-avatar { width: 34px; height: 34px; font-size: 16px; color: var(--brand); background: var(--brand-lt); flex-shrink: 0; }
+#thermal-live { flex: 1 1 0; min-height: 0; overflow: hidden; display: flex; flex-direction: column; }
+#thermal-canvas { flex: 1 1 0; min-height: 0; height: auto; aspect-ratio: auto !important; object-fit: contain; background: #1e293b; }
+.thermal-stats { flex: 0 0 50px; height: 50px; }
+.t-stat { padding: 6px 3px; }
+.t-val { font-size: .96rem; }
 .thermal-off { flex: 1 1 0; min-height: 0; padding: 16px; }
 .chat-card { flex: 1 1 0; }
 #chat-box { flex: 1 1 0; min-height: 0; max-height: none; overflow: auto; }
@@ -80,11 +214,14 @@ nav {
 .transcript-card { flex: 0 1 auto; max-height: 24%; }
 #stt-partial { min-height: 0 !important; overflow: auto; overflow-wrap: anywhere; }
 .patient-vitals-card { flex: 1 1 0; }
-.vitals-card { min-height: 0; overflow: auto; padding: 12px; }
-.vital-grid { min-width: 0; gap: 8px; }
-.vital-tile { min-width: 0; }
-.vital-value { overflow-wrap: anywhere; font-size: clamp(1rem, 1.45vw, 1.35rem); }
-.vital-sub { overflow-wrap: anywhere; }
+.vitals-card { flex: 1 1 0; min-height: 0; overflow: auto; padding: 10px; gap: 8px; }
+.vital-grid { min-width: 0; gap: 7px; }
+.vital-tile { min-width: 0; min-height: 64px; padding: 8px 9px; }
+.vital-value { overflow-wrap: anywhere; font-size: clamp(.92rem, 1.25vw, 1.18rem); line-height: 1.15; }
+.vital-temp .vital-value { font-size: clamp(1.15rem, 1.55vw, 1.4rem); }
+#vital-date, #vital-time { white-space: nowrap; font-variant-numeric: tabular-nums; font-size: clamp(.86rem, 1.1vw, 1.08rem); }
+.vital-sub { overflow-wrap: anywhere; font-size: .7rem; }
+.vital-wide { min-height: 62px; }
 .vital-status-row { gap: 6px; flex-wrap: wrap; }
 
 /* Robot: connections stay visible; each control column has its own history. */
@@ -132,29 +269,32 @@ nav {
 #page-settings > .card { overflow: auto; }
 
 @media (max-width: 1100px) {
-  nav { padding-inline: 12px; }
-  .nav-logo { margin-right: 10px; }
+  nav { padding-inline: 10px; }
+  .nav-logo { margin-right: 8px; }
   .ws-pill span { display: none; }
-  .ws-pill { padding: 8px; }
-  .g3 { grid-template-columns: minmax(240px, .9fr) minmax(300px, 1.4fr) minmax(220px, .8fr); }
+  .ws-pill { padding: 7px; }
+  .g3 { grid-template-columns: minmax(240px, .92fr) minmax(300px, 1.38fr) minmax(228px, .86fr); }
   .card-head { padding: 8px 10px; }
 }
-@media (max-height: 720px) {
+@media (max-height: 760px) {
   .page { padding: 8px; }
   .g3, .col { gap: 8px; }
-  .voice-hero { height: 64px; min-height: 64px; }
+  .voice-hero { height: 60px; min-height: 60px; }
   #mic-btn { width: 46px; height: 46px; }
-  .card-head { padding-block: 8px; }
-  .vital-tile { min-height: 62px; padding: 9px; }
-  .vital-wide { min-height: 62px; }
+  .card-head { padding: 7px 10px; }
+  .cam-actions-row { padding: 5px 10px; }
+  .vital-tile { min-height: 58px; padding: 7px 8px; }
+  .vital-wide { min-height: 58px; }
+  .thermal-stats { flex: 0 0 46px; height: 46px; }
   .thermal-off span { font-size: 24px; }
-  .thermal-off p { font-size: .75rem; }
+  .thermal-off p { font-size: .74rem; }
   .thermal-off { padding: 10px; }
 }
 @media (max-width: 900px) {
   .nav-logo { font-size: .95rem; gap: 6px; }
   .nav-logo-dot { width: 28px; height: 28px; }
-  .page-tab { padding-inline: 10px; font-size: .78rem; }
+  .nav-current { font-size: .7rem; padding: 2px 8px; }
+  .page-tab { padding-inline: 10px; font-size: .82rem; }
   .medical-view-tabs { display: flex; flex: 0 0 auto; gap: 6px; padding-bottom: 8px; }
   .medical-view-tabs > button { flex: 1; padding-inline: 6px; }
   #page-medical .g3 { display: flex; }

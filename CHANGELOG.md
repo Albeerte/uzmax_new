@@ -1,5 +1,13 @@
 # RoboMed changes
 
+## v2026.12.23.3 — 2026-12-23
+
+- Replaced the horizontal top navigation bar with a collapsible **Menu** toggle button and popover dropdown (`#nav-menu`), keeping the active page label, fullscreen button and connection indicator visible in a compact 52 px header.
+- Replaced missing-font emoji glyphs in the favicon, navigation, Medical AI cards, Robot cards and default avatar states with inline SVG icons so Raspberry Pi Chromium renders cleanly without empty boxes.
+- Fixed dashboard spacing and `Patient Vitals` date/time wrapping (`white-space: nowrap`, `tabular-nums`, balanced flex thermal canvas and compact padding) to reduce clipping on 1280×720 kiosk screens.
+- Added an **Avto-start (Kamera + Ovoz)** toggle inside Menu (enabled by default for non-paired dashboard sessions; override with `?autostart=0` or the toggle). Face ID and live voice start cleanly on boot and fall back without loops if hardware or permissions are unavailable.
+- Passed 65 automated checks (18 JS, 32 patient check-in, 15 autostart; 2 Linux-only autostart lock tests skipped on Windows) and confirmed live served HTML/CSS/version on `127.0.0.1:1324`. Interactive Chrome visual check was unavailable here (no DevToolsActivePort); physical Raspberry Pi reboot, display and room microphone remain unverified.
+
 ## v2026.12.23.2 — 2026-12-23
 
 - Disabled the requested extra noise detection: removed the Gemini focus control, stale `#focus-status` interrupt update and second-pass audio path from live chat, and updated the Settings card copy. Legacy focus flags and saved enablement cannot trigger another transcription or replace the selected STT result.

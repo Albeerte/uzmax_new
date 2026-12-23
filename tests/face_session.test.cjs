@@ -189,3 +189,49 @@ test('microphone denial stops automatic voice retries without disabling the came
   assert.match(session.elements.get('stt-partial').textContent, /ruxsat berilmagan/);
   assert.equal(session.sent.filter(message => message.live_mode === true).length, 0);
 });
+
+test('collapsible nav menu, inline SVG icons, and autostart toggle are wired cleanly', () => {
+  assert.match(html, /id="nav-menu-btn"[\s\S]*?aria-controls="nav-menu"[\s\S]*?popovertarget="nav-menu"/);
+  assert.match(html, /<\/button>\s*<div id="nav-menu" class="nav-menu-panel" popover="auto">/);
+  assert.ok(html.includes('id="tgl-autostart"'));
+  assert.ok(html.includes('id="nav-current-page"'));
+  for (const glyph of ['🤖', '🏥', '🕹', '⚙️', '📷', '🌡', '📡', '💬', '🎙', '📝', '📋', '👤', '😊']) {
+    assert.equal(html.includes(glyph), false, `unexpected emoji glyph: ${glyph}`);
+  }
+  const navElements = new Map();
+  const listeners = new Map();
+  const navCtx = vm.createContext({
+    document: {
+      querySelectorAll: () => [],
+      addEventListener(type, fn) { listeners.set(type, fn); },
+      getElementById: id => {
+        if (!navElements.has(id)) navElements.set(id, {
+          textContent: '',
+          _classes: new Set(),
+          classList: {
+            add(c) { this._classes?.add(c); },
+            remove(c) { this._classes?.delete(c); },
+            toggle(c) { if (this._classes?.has(c)) { this._classes.delete(c); return false; } this._classes?.add(c); return true; },
+            contains(c) { return !!this._classes?.has(c); },
+          },
+          setAttribute(k, v) { this[k] = v; },
+          removeAttribute(k) { delete this[k]; },
+          addEventListener() {},
+          contains: () => false,
+          focus() {},
+        });
+        const el = navElements.get(id);
+        el.classList._classes = el._classes;
+        return el;
+      },
+    },
+    loadPatients() {}, loadDoctorsQueue() {}, HospitalUI: { load: async () => {} },
+  });
+  vm.runInContext(between('const PAGE_LABELS =', 'function setMedicalView('), navCtx);
+  navElements.get('nav-menu').classList.add('is-open');
+  vm.runInContext("showPage('settings')", navCtx);
+  assert.equal(navElements.get('tab-settings')['aria-current'], 'page');
+  assert.equal(navElements.get('nav-current-page').textContent, 'Settings');
+  assert.equal(navElements.get('nav-menu').classList.contains('is-open'), false);
+  assert.equal(navElements.get('nav-menu-btn')['aria-expanded'], 'false');
+});

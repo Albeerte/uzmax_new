@@ -7,7 +7,7 @@
   <link rel="stylesheet" href="/static/hospital.css?v=1">
   <script src="/static/hospital.js?v=2" defer></script>
   <script src="/static/voice-gate.js?v=5"></script>
-  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🤖</text></svg>">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><defs><linearGradient id='g' x1='0' y1='0' x2='1' y2='1'><stop stop-color='%230284c7'/><stop offset='1' stop-color='%237c3aed'/></linearGradient></defs><rect width='32' height='32' rx='8' fill='url(%23g)'/><rect x='7' y='11' width='18' height='13' rx='4' fill='none' stroke='white' stroke-width='2.2'/><path d='M16 6v5' stroke='white' stroke-width='2.2' stroke-linecap='round'/><circle cx='12.5' cy='17.5' r='1.7' fill='white'/><circle cx='19.5' cy='17.5' r='1.7' fill='white'/></svg>">
 
   <style>
     /* ════════════════════════════════════════════════════════
@@ -666,33 +666,71 @@
       .patients-summary{grid-template-columns:1fr;}
     }
   </style>
-  <link rel="stylesheet" href="/static/viewport.css?v=20261218">
+  <link rel="stylesheet" href="/static/viewport.css?v=20261223">
 </head>
 <body>
 
 <!-- ══════════════════════════════════════════
      NAV
 ══════════════════════════════════════════ -->
-<nav>
+<nav aria-label="Asosiy menyu">
   <div class="nav-logo">
-    <div class="nav-logo-dot">🤖</div>
-    RoboMed
-  </div>
-
-  <div class="page-tabs">
-    <button class="page-tab active" id="tab-medical" onclick="showPage('medical')">🏥 Medical AI</button>
-    <button class="page-tab" id="tab-robot"   onclick="showPage('robot')">
-      🕹 Robot
-      <span class="tab-dot" id="nav-robot-dot"></span>
-    </button>
-    <button class="page-tab" id="tab-patients" onclick="showPage('patients')">Patients</button>
-    <button class="page-tab" id="tab-doctors" onclick="showPage('doctors')">Doctors & Queue</button>
-    <button class="page-tab" id="tab-hospital" onclick="showPage('hospital')">Shifoxona & Xarita</button>
-    <button class="page-tab" id="tab-settings" onclick="showPage('settings')">⚙️ Settings</button>
+    <div class="nav-logo-dot" aria-hidden="true">
+      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="7" width="16" height="12" rx="4"/><path d="M12 3v4"/><circle cx="9.5" cy="13" r="1.2" fill="#fff" stroke="none"/><circle cx="14.5" cy="13" r="1.2" fill="#fff" stroke="none"/><path d="M2 12v2M22 12v2"/></svg>
+    </div>
+    <span>RoboMed</span>
+    <span class="nav-current" id="nav-current-page">Medical AI</span>
   </div>
 
   <div class="nav-right">
-    <button class="full-btn" id="full-btn" onclick="toggleFullView()" title="Full view" aria-label="Full view">
+    <button type="button" class="menu-toggle-btn" id="nav-menu-btn"
+      aria-expanded="false" aria-controls="nav-menu"
+      popovertarget="nav-menu" popovertargetaction="toggle">
+      <svg class="menu-icon-open" viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M4 7h16M4 12h16M4 17h16"/>
+      </svg>
+      <svg class="menu-icon-close" viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M6 6l12 12M18 6L6 18"/>
+      </svg>
+      <span>Menu</span>
+    </button>
+    <div id="nav-menu" class="nav-menu-panel" popover="auto">
+      <div class="page-tabs">
+        <button type="button" class="page-tab active" id="tab-medical" aria-current="page" onclick="showPage('medical')">
+          <svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 21h18M5 21V7l7-4 7 4v14M12 9v6M9 12h6"/></svg>
+          <span>Medical AI</span>
+        </button>
+        <button type="button" class="page-tab" id="tab-robot" onclick="showPage('robot')">
+          <svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="8" width="16" height="11" rx="3"/><path d="M12 4v4M9 13h.01M15 13h.01M10 16h4"/></svg>
+          <span>Robot</span>
+          <span class="tab-dot" id="nav-robot-dot"></span>
+        </button>
+        <button type="button" class="page-tab" id="tab-patients" onclick="showPage('patients')">
+          <svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3"/><path d="M3 19a6 6 0 0 1 12 0M16 11a3 3 0 1 0 0-6M18 19a4.5 4.5 0 0 0-2-3.7"/></svg>
+          <span>Patients</span>
+        </button>
+        <button type="button" class="page-tab" id="tab-doctors" onclick="showPage('doctors')">
+          <svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M8 3v4M16 3v4M4 10h16M9 15h6M12 12v6"/></svg>
+          <span>Doctors &amp; Queue</span>
+        </button>
+        <button type="button" class="page-tab" id="tab-hospital" onclick="showPage('hospital')">
+          <svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18l-6 3V6l6-3 6 3 6-3v15l-6 3-6-3zM9 3v15M15 6v15"/></svg>
+          <span>Shifoxona &amp; Xarita</span>
+        </button>
+        <button type="button" class="page-tab" id="tab-settings" onclick="showPage('settings')">
+          <svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.08a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.08a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.08a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+          <span>Settings</span>
+        </button>
+      </div>
+      <div class="nav-menu-footer">
+        <label class="tgl-group nav-autostart-row">
+          <span class="tgl"><input type="checkbox" id="tgl-autostart" checked><span class="tgl-track"></span></span>
+          Avto-start (Kamera + Ovoz)
+        </label>
+      </div>
+    </div>
+
+    <button type="button" class="full-btn" id="full-btn" onclick="toggleFullView()" title="Full view" aria-label="Full view">
       <svg id="full-icon-open" viewBox="0 0 24 24" aria-hidden="true">
         <path d="M8 3H3v5"/><path d="M16 3h5v5"/><path d="M21 16v5h-5"/><path d="M8 21H3v-5"/>
       </svg>
@@ -725,8 +763,8 @@
       <!-- Camera card -->
       <div class="card camera-card">
         <div class="card-head">
-          <span class="card-title">📷 Camera · Face ID</span>
-          <div style="display:flex;align-items:center;gap:8px;">
+          <span class="card-title"><svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8a2 2 0 0 1 2-2h2l1.5-2h5L16 6h2a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z"/><circle cx="12" cy="13" r="3.5"/></svg>Camera · Face ID</span>
+          <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
             <label class="tgl-group">
               <label class="tgl"><input type="checkbox" id="tgl-face" aria-label="Enable Face ID"><span class="tgl-track"></span></label>
               Enable
@@ -736,12 +774,12 @@
           </div>
         </div>
         <!-- Person row (shown when identified) -->
-        <div style="display:flex;gap:8px;padding:10px 14px;flex-wrap:wrap;">
+        <div class="cam-actions-row">
           <button class="btn btn-blue btn-sm" id="new-patient-btn" onclick="startNewPatient()" disabled>Yangi bemor</button>
           <button class="btn btn-ghost btn-sm" id="cancel-registration-btn" onclick="cancelNewPatient()" hidden>Bekor qilish</button>
         </div>
         <div class="person-row" id="person-row" style="display:none;">
-          <div class="p-avatar" id="p-avatar">👤</div>
+          <div class="p-avatar" id="p-avatar"><svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 20a8 8 0 0 1 16 0"/></svg></div>
           <div>
             <div class="p-name" id="p-name">—</div>
             <div class="p-sub"  id="p-sub">—</div>
@@ -758,7 +796,7 @@
       <!-- Thermal camera card -->
       <div class="card thermal-card">
         <div class="card-head">
-          <span class="card-title">🌡 Thermal Camera — MLX90640</span>
+          <span class="card-title"><svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 14.76V5a2 2 0 1 0-4 0v9.76a4 4 0 1 0 4 0z"/></svg>Thermal Camera — MLX90640</span>
           <div style="display:flex;align-items:center;gap:8px;">
             <span class="badge b-muted" id="thermal-badge">Offline</span>
             <button class="btn btn-ghost btn-sm" id="thermal-toggle" onclick="toggleThermal()">Off</button>
@@ -790,7 +828,7 @@
         </div>
         <!-- Offline placeholder -->
         <div class="thermal-off" id="thermal-off">
-          <span>📡</span>
+          <span><svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20v-4M8.5 12.5a5 5 0 0 1 7 0M5 9a10 10 0 0 1 14 0"/><circle cx="12" cy="15" r="1"/></svg></span>
           <p id="thermal-off-text">MLX90640 ulanmagan.<br>RPi I2C portiga ulang va serverni qayta ishga tushiring.</p>
         </div>
       </div>
@@ -802,7 +840,7 @@
 
       <div class="card chat-card">
         <div class="card-head">
-          <span class="card-title">💬 AI Chat <small id="tts-source" style="font-weight:400;font-size:.7rem"></small></span>
+          <span class="card-title"><svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>AI Chat <small id="tts-source" style="font-weight:400;font-size:.7rem"></small></span>
           <select class="btn btn-ghost btn-sm" id="lang-sel" onchange="setLang(this.value)"
             style="border:1px solid var(--border2);padding:4px 8px;border-radius:7px;font-size:.78rem;font-family:inherit;background:var(--surface);color:var(--text);cursor:pointer;outline:none;">
             <option value="uz-UZ">O'zbekcha</option>
@@ -821,7 +859,7 @@
       <!-- Voice controls -->
       <div class="card voice-card">
         <div class="card-head">
-          <span class="card-title">🎙 Ovoz</span>
+          <span class="card-title"><svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 17v4M8 21h8"/></svg>Ovoz</span>
           <div style="display:flex;gap:14px;align-items:center;">
             <label class="tgl-group">
               <label class="tgl"><input type="checkbox" id="tgl-live"><span class="tgl-track"></span></label>
@@ -871,11 +909,11 @@
     <!-- RIGHT: Partial outputs -->
     <div class="col" data-medical-pane="vitals">
       <div class="card transcript-card">
-        <div class="card-head"><span class="card-title">📝 STT Partial <small id="stt-source" style="font-weight:400"></small></span><span class="badge b-muted" id="stt-status">Tayyor</span></div>
+        <div class="card-head"><span class="card-title"><svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h5"/></svg>STT Partial <small id="stt-source" style="font-weight:400"></small></span><span class="badge b-muted" id="stt-status">Tayyor</span></div>
         <div id="stt-partial" style="padding:12px 14px;min-height:56px;font-size:.86rem;color:var(--muted);font-style:italic;">—</div>
       </div>
       <div class="card patient-vitals-card">
-        <div class="card-head"><span class="card-title">📋 Patient Vitals</span></div>
+        <div class="card-head"><span class="card-title"><svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M22 12h-4l-3 7-6-14-3 7H2"/></svg>Patient Vitals</span></div>
         <div class="vitals-card">
           <div class="vital-grid">
             <div class="vital-tile">
@@ -998,7 +1036,7 @@
 
       <div class="card">
         <div class="card-head">
-          <span class="card-title">🕹 Movement  <kbd style="font-size:.68rem;background:var(--muted-lt);padding:2px 5px;border-radius:4px;border:1px solid var(--border2);">WASD</kbd></span>
+          <span class="card-title"><svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="8" width="16" height="11" rx="3"/><path d="M12 4v4M9 13h.01M15 13h.01M10 16h4"/></svg>Movement  <kbd style="font-size:.68rem;background:var(--muted-lt);padding:2px 5px;border-radius:4px;border:1px solid var(--border2);">WASD</kbd></span>
           <span id="move-st" style="font-size:.76rem;color:var(--muted);">Idle</span>
         </div>
         <div class="dpad">
@@ -1180,7 +1218,7 @@
     <div class="col">
       <div class="card">
         <div class="card-head">
-          <span class="card-title">📋 Serial Log</span>
+          <span class="card-title"><svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h5"/></svg>Serial Log</span>
           <button class="btn btn-ghost btn-sm" onclick="clrLog()">Clear</button>
         </div>
         <div class="log-box" id="log-box">
@@ -1442,11 +1480,72 @@ window.fetch = (resource, options) => {
 };
 
 // ── Page navigation ────────────────────────────────────────────
+const PAGE_LABELS = {
+  medical: 'Medical AI',
+  robot: 'Robot',
+  patients: 'Patients',
+  doctors: 'Doctors & Queue',
+  hospital: 'Shifoxona & Xarita',
+  settings: 'Settings',
+};
+
+function closeNavMenu() {
+  const menu = document.getElementById('nav-menu');
+  const btn = document.getElementById('nav-menu-btn');
+  if (!menu) return;
+  try {
+    if (typeof menu.hidePopover === 'function' && menu.matches(':popover-open')) menu.hidePopover();
+  } catch {}
+  menu.classList.remove('is-open');
+  if (btn) btn.setAttribute('aria-expanded', 'false');
+}
+
+(function initNavMenu() {
+  const menu = document.getElementById('nav-menu');
+  const btn = document.getElementById('nav-menu-btn');
+  if (!menu || !btn) return;
+  const supportsPopover = typeof menu.showPopover === 'function';
+  if (supportsPopover) {
+    menu.addEventListener('toggle', event => {
+      const open = event.newState === 'open';
+      btn.setAttribute('aria-expanded', String(open));
+    });
+  } else {
+    menu.removeAttribute('popover');
+    btn.removeAttribute('popovertarget');
+    btn.removeAttribute('popovertargetaction');
+    btn.addEventListener('click', event => {
+      event.stopPropagation();
+      const open = menu.classList.toggle('is-open');
+      btn.setAttribute('aria-expanded', String(open));
+    });
+    document.addEventListener('click', event => {
+      if (!menu.contains(event.target) && !btn.contains(event.target)) closeNavMenu();
+    });
+    document.addEventListener('keydown', event => {
+      if (event.key === 'Escape' && menu.classList.contains('is-open')) {
+        closeNavMenu();
+        btn.focus();
+      }
+    });
+  }
+})();
+
 function showPage(name) {
   document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
-  document.querySelectorAll('.page-tab').forEach(t => t.classList.remove('active'));
+  document.querySelectorAll('.page-tab').forEach(t => {
+    t.classList.remove('active');
+    t.removeAttribute('aria-current');
+  });
   document.getElementById('page-' + name).classList.add('active');
-  document.getElementById('tab-' + name).classList.add('active');
+  const tab = document.getElementById('tab-' + name);
+  if (tab) {
+    tab.classList.add('active');
+    tab.setAttribute('aria-current', 'page');
+  }
+  const current = document.getElementById('nav-current-page');
+  if (current) current.textContent = PAGE_LABELS[name] || name;
+  closeNavMenu();
   if (name === 'patients') loadPatients();
   if (name === 'doctors') loadDoctorsQueue();
   if (name === 'hospital') HospitalUI.load().catch(() => {});
@@ -2248,6 +2347,10 @@ function wsInit() {
     if (registrationSessionId) {
       registrationSessionId = 'starting';
       ws.send(JSON.stringify({type:'start_registration'}));
+    }
+    if (liveMode && typeof maybeAutoListen === 'function') {
+      pendingAutoListen = true;
+      maybeAutoListen();
     }
   };
   ws.onclose = () => {
@@ -3180,13 +3283,16 @@ function setFaceUi(state, person=null, detail='') {
   const sub = document.getElementById('p-sub');
   const avatar = document.getElementById('p-avatar');
 
+const AVATAR_USER_SVG = '<svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 20a8 8 0 0 1 16 0"/></svg>';
+const AVATAR_KNOWN_SVG = '<svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 20a8 8 0 0 1 16 0"/><path d="M16 5l2 2 4-4"/></svg>';
+
   if (state === 'standby') {
     badge.textContent = 'Standby';
     badge.className = 'badge b-muted';
     row.style.display = 'none';
     name.textContent = '—';
     sub.textContent = '—';
-    avatar.textContent = '👤';
+    avatar.innerHTML = AVATAR_USER_SVG;
     updatePersonVitals('', 'Camera standby');
     return;
   }
@@ -3198,35 +3304,35 @@ function setFaceUi(state, person=null, detail='') {
     badge.className = 'badge b-blue';
     name.textContent = 'Looking for person';
     sub.textContent = 'Camera is checking face ID';
-    avatar.textContent = '👤';
+    avatar.innerHTML = AVATAR_USER_SVG;
   } else if (state === 'known') {
     const fullName = person?.full_name || `${person?.first_name || ''} ${person?.last_name || ''}`.trim() || 'Known patient';
     badge.textContent = `Person: ${fullName}`;
     badge.className = 'badge b-green';
     name.textContent = fullName;
     sub.textContent = detail || `Face score: ${person?.score ?? '—'}`;
-    avatar.textContent = '😊';
+    avatar.innerHTML = AVATAR_KNOWN_SVG;
     updatePersonVitals(fullName, 'Recognized patient');
   } else if (state === 'unknown') {
     badge.textContent = 'New person';
     badge.className = 'badge b-orange';
     name.textContent = 'Yangi bemor';
     sub.textContent = detail || "Ro'yxatdan o'tkazish kutilmoqda";
-    avatar.textContent = '👤';
+    avatar.innerHTML = AVATAR_USER_SVG;
     updatePersonVitals('Yangi bemor', "Ism so'ralmoqda");
   } else if (state === 'empty') {
     badge.textContent = 'No person';
     badge.className = 'badge b-muted';
     name.textContent = 'Odam topilmadi';
     sub.textContent = "Kamera oldida odam ko'rinmadi";
-    avatar.textContent = '👤';
+    avatar.innerHTML = AVATAR_USER_SVG;
     updatePersonVitals('', 'Camera empty');
   } else if (state === 'error') {
     badge.textContent = 'Face ID error';
     badge.className = 'badge b-red';
     name.textContent = 'Face ID ishlamadi';
     sub.textContent = detail || 'Settings yoki kamera holatini tekshiring';
-    avatar.textContent = '👤';
+    avatar.innerHTML = AVATAR_USER_SVG;
     updatePersonVitals('', 'Face ID error');
   }
 }
@@ -4531,6 +4637,24 @@ if (pairedDevice) {
   loadSettings();
 }
 if (new URLSearchParams(location.search).get('view') === 'camera') setMedicalView('camera');
+const AUTOSTART_KEY = 'uzmax_kiosk_autostart';
+const autoStartToggle = document.getElementById('tgl-autostart');
+const autoStartEnabled = localStorage.getItem(AUTOSTART_KEY) !== '0';
+if (autoStartToggle) {
+  autoStartToggle.checked = autoStartEnabled;
+  if (pairedDevice) autoStartToggle.closest('.nav-menu-footer').hidden = true;
+  autoStartToggle.addEventListener('change', function() {
+    localStorage.setItem(AUTOSTART_KEY, this.checked ? '1' : '0');
+    if (this.checked && !pairedDevice) {
+      if (!faceEnabled) startFaceCamera();
+      enableLiveConversation(false);
+    }
+  });
+}
+if (!pairedDevice && autoStartEnabled && new URLSearchParams(location.search).get('autostart') !== '0') {
+  startFaceCamera();
+  enableLiveConversation(false);
+}
 renderCustomGestures();
 </script>
 </body>
