@@ -6,7 +6,7 @@
   <title>RoboMed — Medical + Robot Control</title>
   <link rel="stylesheet" href="/static/hospital.css?v=1">
   <script src="/static/hospital.js?v=2" defer></script>
-  <script src="/static/voice-gate.js?v=4"></script>
+  <script src="/static/voice-gate.js?v=5"></script>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🤖</text></svg>">
 
   <style>
@@ -859,11 +859,6 @@
         </div>
 
         <!-- Volume bar -->
-        <label style="display:flex;align-items:center;gap:6px;padding:0 16px 8px;font-size:.76rem">
-          <input id="gemini-focus" type="checkbox" checked>
-          Shovqinda Gemini
-          <span id="focus-status" role="status" style="margin-left:auto;color:var(--muted)">Yaqin ovoz</span>
-        </label>
         <div style="padding:0 16px 14px;">
           <div id="vol-wrap" style="height:5px;border-radius:999px;background:var(--border);overflow:hidden;opacity:.35;transition:opacity .2s;">
             <div id="vol-bar" style="height:100%;width:0;background:linear-gradient(90deg,#34d399,#0284c7);border-radius:999px;transition:width .07s;"></div>
@@ -2081,9 +2076,9 @@ function buildSettingsUI(){
         </div>
       </div>
       <div class="card">
-        <div class="card-head"><span class="card-title">Shovqinda Gemini</span></div>
+        <div class="card-head"><span class="card-title">Ovozli kiritish</span></div>
         <div class="card-body">
-          <p>Chatdagi “Shovqinda Gemini” yoqilsa, shovqinli audio qayta tekshirish uchun Gemini’ga yuboriladi. Gemini kaliti bo‘lmasa, OpenRouter ishlatiladi.</p>
+          <p>Qo‘shimcha shovqinni aniqlash va “Shovqinda Gemini” qayta tekshiruvi o‘chirilgan. Tanlangan STT natijasi to‘g‘ridan-to‘g‘ri suhbatga uzatiladi.</p>
           <p>Ovozli javobni Yandex SpeechKit o‘qiydi.</p>
         </div>
       </div>
@@ -2301,12 +2296,6 @@ function wsInit() {
       case 'stt_partial':
         setSttPreview(m.text, 'partial');
         break;
-      case 'voice_focus':
-        document.getElementById('focus-status').textContent = {
-          checking:'Gemini tinglayapti…', foreground:'Gemini · yaqin ovoz',
-          unclear:'Ovozlar aralashdi', background:'Fon ovozi', fallback:'Asosiy STT'
-        }[m.status] || 'Yaqin ovoz';
-        break;
       case 'stt_ready':
         if (document.getElementById('stt-source')) document.getElementById('stt-source').textContent = m.provider === 'uzvoice' ? '· UzVoice' : m.provider ? '· ' + m.provider : '';
         setSttPreview('Tinglanyapti...', 'listening');
@@ -2383,8 +2372,6 @@ function wsInit() {
         cancelPlayback();
         if (m.reset_input) {
           voiceGate.reset();
-          voiceGate.nearLevel = 0;
-          document.getElementById('focus-status').textContent = 'Yaqin ovoz';
           awaitingTranscript = false;
           setSttPreview('', 'idle');
         }
@@ -2657,8 +2644,6 @@ async function startRec() {
     }
     mediaStream = stream;
     voiceGate.reset();
-    voiceGate.floor = .005;
-    voiceGate.nearLevel = 0;
     micSource = audioCtx.createMediaStreamSource(stream);
     micMuteGain = audioCtx.createGain();
     micMuteGain.gain.value = 0;
@@ -2713,17 +2698,16 @@ function processMicFrame(samples) {
     if (isAgentSpeaking) cancelPlayback();
     micState('listening');
     setSttPreview('Tinglanyapti...', 'listening');
-    document.getElementById('focus-status').textContent = 'Yaqin ovoz';
-    ws.send(JSON.stringify({type:'start_speech', focus:document.getElementById('gemini-focus').checked}));
+    ws.send(JSON.stringify({type:'start_speech', focus:false}));
   }
   for (const frame of turn.frames) ws.send(frame);
-  if (turn.end) endVoiceTurn(turn.noisy);
+  if (turn.end) endVoiceTurn();
 }
 
-function endVoiceTurn(noisy = voiceGate.noisy) {
+function endVoiceTurn() {
   voiceGate.reset();
   awaitingTranscript = true;
-  ws.send(JSON.stringify({type:'end_speech', noisy, focus:document.getElementById('gemini-focus').checked}));
+  ws.send(JSON.stringify({type:'end_speech', focus:false}));
   if (!liveMode) releaseMic();
   micState('processing');
 }

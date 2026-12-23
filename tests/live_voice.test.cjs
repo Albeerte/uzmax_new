@@ -1,5 +1,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const vm = require('node:vm');
 const VoiceGate = require('../uzmax_server/static/voice-gate.js');
 
 test('silence stays local, short replies keep their onset and end after a natural pause', () => {
@@ -48,26 +50,57 @@ test('a breath after a long phrase does not split the request', () => {
   assert.ok(gate.frame(0, 960, 100, false).end);
 });
 
-test('motor hum and loud hiss do not start a turn; nearer speech wins over sustained noise', () => {
-  const gate = new VoiceGate();
+test('audio is forwarded by level without classifying motor tones or hiss', () => {
   const hum = Int16Array.from({length:640}, (_,i) => 1200 * Math.sin(i * Math.PI / 20));
   const hiss = Int16Array.from({length:640}, (_,i) => (i % 2 ? 900 : -900));
-  const voice = Int16Array.from({length:640}, (_,i) => 3900 * Math.sin(i * .07) + 2300 * Math.sin(i * .16));
   for (const x of [hum,hiss]) {
-    for (let i=0; i<50; i++) assert.equal(gate.frame(.024,40,x.buffer,false),null);
+    const gate = new VoiceGate();
+    assert.equal(gate.frame(.024,40,x.buffer,false),null);
+    const start = gate.frame(.024,40,x.buffer,false);
+    assert.ok(start.start);
+    assert.equal(start.frames.at(-1), x.buffer);
+    let result;
+    for (let i=0; i<18; i++) result=gate.frame(0,40,new ArrayBuffer(1280),false);
+    assert.ok(result.end);
+    assert.equal(Object.hasOwn(result, 'noisy'), false);
   }
-  assert.equal(gate.frame(.03,40,voice.buffer,false),null);
-  assert.equal(gate.frame(.08,40,voice.buffer,false),null);
-  assert.ok(gate.frame(.08,40,voice.buffer,false).start);
-  let result;
-  for (let i=0; i<18; i++) result=gate.frame(.024,40,hum.buffer,false);
-  assert.ok(result.end && result.noisy);
 });
 
-test('a softer background voice cannot immediately restart a completed turn', () => {
+test('a quieter new reply is not rejected because the previous turn was louder', () => {
   const gate = new VoiceGate();
   gate.frame(.09, 80, 1, false);
   assert.ok(gate.frame(0,720,2,false).end);
-  for (let i=0; i<10; ++i) assert.equal(gate.frame(.016,40,i,false),null);
-  assert.ok(gate.frame(.065,90,10,false).start);
+  assert.equal(gate.frame(.011,40,3,false),null);
+  assert.ok(gate.frame(.011,40,4,false).start);
+});
+
+test('browser sends a full voice turn with no noise focus request or noise controls', () => {
+  const html = fs.readFileSync(require.resolve('../uzmax_server/static/index.html'), 'utf8');
+  assert.ok(!html.includes('id="gemini-focus"'));
+  assert.ok(!html.includes('focus-status'));
+  const source = html.slice(html.indexOf('function processMicFrame(samples)'), html.indexOf('function releaseMic()'));
+  const messages = [], frames = [];
+  const elements = new Map();
+  const context = vm.createContext({
+    VoiceGate, console,
+    audioCtx: {sampleRate:16000},
+    isAgentSpeaking:false, liveMode:true,
+    document: {getElementById(id) {
+      assert.notEqual(id, 'gemini-focus');
+      assert.notEqual(id, 'focus-status');
+      if (!elements.has(id)) elements.set(id, {style:{}});
+      return elements.get(id);
+    }},
+    ws: {send(data) { if (typeof data === 'string') messages.push(JSON.parse(data)); else frames.push(data); }},
+    downsampleTo16k: samples => samples,
+    cancelPlayback() {}, micState() {}, setSttPreview() {}, releaseMic() {},
+  });
+  vm.runInContext(`const voiceGate = new VoiceGate(); let awaitingTranscript = false; ${source}`, context);
+  vm.runInContext(`
+    for (let i=0;i<2;i++) processMicFrame(new Float32Array(640).fill(.03));
+    for (let i=0;i<18;i++) processMicFrame(new Float32Array(640));
+  `, context);
+  assert.deepEqual(messages, [{type:'start_speech',focus:false}, {type:'end_speech',focus:false}]);
+  assert.equal(frames.length, 20);
+  assert.equal(vm.runInContext('awaitingTranscript', context), true);
 });

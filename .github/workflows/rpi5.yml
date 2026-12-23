@@ -24,7 +24,7 @@ jobs:
           python -m unittest discover -s tests -p test_brain_bridge.py
           python -m unittest discover -s tests -p test_public_access.py
       - name: Test browser face session and robot controls
-        run: node --test tests/face_session.test.cjs tests/move_client.test.cjs
+        run: node --test tests/face_session.test.cjs tests/move_client.test.cjs tests/live_voice.test.cjs
   native-arm64:
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 25

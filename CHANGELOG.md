@@ -1,5 +1,11 @@
 # RoboMed changes
 
+## v2026.12.23.2 — 2026-12-23
+
+- Disabled the requested extra noise detection: removed the Gemini focus control, stale `#focus-status` interrupt update and second-pass audio path from live chat, and updated the Settings card copy. Legacy focus flags and saved enablement cannot trigger another transcription or replace the selected STT result.
+- Simplified microphone gating to level-based onset, natural pauses and playback interruption; removed adaptive noise-floor, proximity and waveform classification. Retained browser echo/noise suppression and live STT partials.
+- Added browser and WebSocket regressions for direct STT delivery, no extra audio API, normal route/emergency handling and quieter follow-up speech (78 automated checks passed: 17 JS, 61 Python). Physical microphone and Raspberry Pi room testing remain unverified.
+
 ## v2026.12.23.1 — 2026-12-23
 
 - Added `AUTOSTART_RPI5_CLOUD.sh install --desktop-autologin` for the Pi API voice profile: an unprivileged boot-time systemd server, automatic desktop login and a Chromium fullscreen kiosk after local health readiness.

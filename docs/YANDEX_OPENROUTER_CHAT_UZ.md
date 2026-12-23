@@ -2,6 +2,8 @@
 
 Joriy bulut profili: Yandex SpeechKit jonli STT (`yandex_stream`), Yandex `yulduz` ovozi (`friendly`) va OpenRouter. O‘zbekcha gap davomida `STT Partial` keladi, gap tugagach yakuniy matn suhbatga uzatiladi. Ovoz PCM orqali uzatiladi.
 
+v2026.12.23.2 dan qo‘shimcha shovqin tasnifi va Gemini audio qayta tekshiruvi o‘chirilgan. Eski `ROBOMED_GEMINI_FOCUS=1` yozuvi yoki brauzerning eski `focus/noisy` belgisi bu tekshiruvni yoqmaydi. Asosiy STT, pauza aniqlash va jonli suhbat ishlashda davom etadi.
+
 ## RPi 5’da o‘rnatish yoki yangilash
 
 Ishlayotgan RoboMed jarayonini avval to‘xtating. Buyruqlar mavjud `~/robomed` loyihasi uchun:

@@ -74,7 +74,7 @@ Pi brauzerida [RoboMed](http://127.0.0.1:1324/) sahifasini yangilang va **Settin
 1. [Yandex SpeechKit](https://console.yandex.cloud/) kalitini kiriting. Hisobda STT va TTS ruxsatlari bo‘lishi kerak.
 2. Suhbat uchun [OpenRouter](https://openrouter.ai/settings/keys) yoki [Google Gemini](https://aistudio.google.com/apikey) ni tanlang va tegishli kalitni kiriting. Gemini uchun boshlang‘ich model `gemini-3.1-flash-lite`.
 3. **Saqlash** tugmasini bosing. Bo‘sh kalit maydoni avvalgi kalitni saqlaydi. Eski profildan o‘tganda ham tanlovni saqlang.
-4. Chatda **Shovqinda Gemini** yoqilsa, shovqinli audio avval saqlangan Gemini kaliti orqali Google’ga yoki bu kalit bo‘lmasa OpenRouter orqali Gemini’ga uzatiladi. Bu funksiyani chatdagi belgi orqali o‘chirish mumkin.
+4. Qo‘shimcha shovqin tasnifi va **Shovqinda Gemini** o‘chirilgan. Tanlangan STT natijasi to‘g‘ridan-to‘g‘ri suhbatga beriladi; shovqin sababli ikkinchi audio tekshiruvi qilinmaydi. Jonli suhbatda gap boshlanishi, pauza va gapni bo‘lish aniqlanadi. Brauzerning aks-sadoni kamaytirishi va oddiy shovqin bostirishi saqlangan.
 
 ## Tekshiruv
 
