@@ -666,7 +666,7 @@
       .patients-summary{grid-template-columns:1fr;}
     }
   </style>
-  <link rel="stylesheet" href="/static/viewport.css?v=20261223">
+  <link rel="stylesheet" href="/static/viewport.css?v=20261223b">
 </head>
 <body>
 
@@ -789,6 +789,14 @@
         <div class="cam-stage">
           <video id="face-video" autoplay playsinline muted></video>
           <canvas id="face-canvas"></canvas>
+          <div class="cam-placeholder" id="cam-placeholder">
+            <div class="cam-ph-icon" id="cam-ph-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8a2 2 0 0 1 2-2h2l1.5-2h5L16 6h2a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z"/><circle cx="12" cy="13" r="3.5"/></svg>
+            </div>
+            <div class="cam-ph-title" id="cam-ph-title">Kamera o‘chirilgan</div>
+            <p class="cam-ph-text" id="cam-ph-text">Yuzni tanish uchun kamerani yoqing.</p>
+            <button type="button" class="btn btn-blue btn-sm" id="cam-retry-btn" onclick="startFaceCamera()">Kamerani yoqish</button>
+          </div>
           <div class="cam-live-badge" id="cam-live" style="display:none;">● LIVE</div>
         </div>
       </div>
@@ -3285,6 +3293,26 @@ function setFaceUi(state, person=null, detail='') {
 
 const AVATAR_USER_SVG = '<svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 20a8 8 0 0 1 16 0"/></svg>';
 const AVATAR_KNOWN_SVG = '<svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 20a8 8 0 0 1 16 0"/><path d="M16 5l2 2 4-4"/></svg>';
+const CAM_ON_SVG = '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8a2 2 0 0 1 2-2h2l1.5-2h5L16 6h2a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z"/><circle cx="12" cy="13" r="3.5"/></svg>';
+const CAM_OFF_SVG = '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 2l20 20"/><path d="M7 7H6a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h12a2 2 0 0 0 1.4-.6"/><path d="M14.5 4h-5L8 6"/><path d="M18 6a2 2 0 0 1 2 2v7.2"/></svg>';
+
+  const placeholder = document.getElementById('cam-placeholder');
+  const phIcon = document.getElementById('cam-ph-icon');
+  const phTitle = document.getElementById('cam-ph-title');
+  const phText = document.getElementById('cam-ph-text');
+  const retryBtn = document.getElementById('cam-retry-btn');
+  const setPlaceholder = (visible, mode, title, text, btnText) => {
+    if (!placeholder) return;
+    placeholder.hidden = !visible;
+    placeholder.classList?.toggle?.('is-error', mode === 'error');
+    if (phIcon) phIcon.innerHTML = mode === 'error' ? CAM_OFF_SVG : CAM_ON_SVG;
+    if (phTitle) phTitle.textContent = title || '';
+    if (phText) phText.textContent = text || '';
+    if (retryBtn) {
+      retryBtn.hidden = !btnText;
+      if (btnText) retryBtn.textContent = btnText;
+    }
+  };
 
   if (state === 'standby') {
     badge.textContent = 'Standby';
@@ -3293,6 +3321,7 @@ const AVATAR_KNOWN_SVG = '<svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="t
     name.textContent = '—';
     sub.textContent = '—';
     avatar.innerHTML = AVATAR_USER_SVG;
+    setPlaceholder(true, 'idle', 'Kamera o‘chirilgan', 'Yuzni tanish uchun kamerani yoqing.', 'Kamerani yoqish');
     updatePersonVitals('', 'Camera standby');
     return;
   }
@@ -3305,6 +3334,7 @@ const AVATAR_KNOWN_SVG = '<svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="t
     name.textContent = 'Looking for person';
     sub.textContent = 'Camera is checking face ID';
     avatar.innerHTML = AVATAR_USER_SVG;
+    setPlaceholder(!faceCamSt, 'idle', 'Kamera ochilmoqda…', 'Agar brauzer so‘rasa, kamera ruxsatini tasdiqlang.', '');
   } else if (state === 'known') {
     const fullName = person?.full_name || `${person?.first_name || ''} ${person?.last_name || ''}`.trim() || 'Known patient';
     badge.textContent = `Person: ${fullName}`;
@@ -3312,6 +3342,7 @@ const AVATAR_KNOWN_SVG = '<svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="t
     name.textContent = fullName;
     sub.textContent = detail || `Face score: ${person?.score ?? '—'}`;
     avatar.innerHTML = AVATAR_KNOWN_SVG;
+    setPlaceholder(false);
     updatePersonVitals(fullName, 'Recognized patient');
   } else if (state === 'unknown') {
     badge.textContent = 'New person';
@@ -3319,6 +3350,7 @@ const AVATAR_KNOWN_SVG = '<svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="t
     name.textContent = 'Yangi bemor';
     sub.textContent = detail || "Ro'yxatdan o'tkazish kutilmoqda";
     avatar.innerHTML = AVATAR_USER_SVG;
+    setPlaceholder(false);
     updatePersonVitals('Yangi bemor', "Ism so'ralmoqda");
   } else if (state === 'empty') {
     badge.textContent = 'No person';
@@ -3326,6 +3358,7 @@ const AVATAR_KNOWN_SVG = '<svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="t
     name.textContent = 'Odam topilmadi';
     sub.textContent = "Kamera oldida odam ko'rinmadi";
     avatar.innerHTML = AVATAR_USER_SVG;
+    setPlaceholder(false);
     updatePersonVitals('', 'Camera empty');
   } else if (state === 'error') {
     badge.textContent = 'Face ID error';
@@ -3333,6 +3366,7 @@ const AVATAR_KNOWN_SVG = '<svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="t
     name.textContent = 'Face ID ishlamadi';
     sub.textContent = detail || 'Settings yoki kamera holatini tekshiring';
     avatar.innerHTML = AVATAR_USER_SVG;
+    setPlaceholder(true, 'error', 'Kamera ulanmadi', detail || 'Kamera holati yoki brauzer ruxsatini tekshiring.', 'Qayta urinish');
     updatePersonVitals('', 'Face ID error');
   }
 }
@@ -3623,11 +3657,11 @@ async function resetFaceId() {
 
 function cameraErrorMessage(error) {
   if (error?.name === 'NotAllowedError' || error?.name === 'SecurityError') {
-    return "Kameraga ruxsat berilmagan. Brauzerda kamera ruxsatini yoqing.";
+    return "Kameraga ruxsat berilmagan. Brauzer manzil satridagi qulf/kamera belgisidan ruxsatni yoqing va «Qayta urinish» ni bosing.";
   }
   if (error?.name === 'NotFoundError') return "Kamera topilmadi. Kamera ulanganini tekshiring.";
   if (error?.name === 'NotReadableError' || /in use|could not start video|busy/i.test(error?.message || '')) {
-    return "Kamera boshqa dasturda band. Boshqa RoboMed oynasi yoki kamera dasturini yopib, Enable'ni qayta yoqing.";
+    return "Kamera boshqa dasturda band. Boshqa RoboMed oynasi yoki kamera dasturini yopib, «Qayta urinish» ni bosing.";
   }
   return `Kamera ishga tushmadi: ${error?.message || 'qayta urinib ko\'ring'}`;
 }
@@ -3667,9 +3701,18 @@ async function startFaceCamera() {
   setFaceUi('scanning');
   try {
     if (!navigator.mediaDevices?.getUserMedia) throw new Error('Kamera uchun localhost yoki HTTPS kerak.');
-    const stream = await navigator.mediaDevices.getUserMedia({
-      video:{width:{ideal:960}, height:{ideal:720}, frameRate:{ideal:24, max:30}, facingMode:'user'}
-    });
+    let stream;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({
+        video:{width:{ideal:960}, height:{ideal:720}, frameRate:{ideal:24, max:30}, facingMode:'user'}
+      });
+    } catch (err) {
+      if (err?.name === 'OverconstrainedError' || err?.name === 'ConstraintNotSatisfiedError') {
+        stream = await navigator.mediaDevices.getUserMedia({video:true});
+      } else {
+        throw err;
+      }
+    }
     if (!faceEnabled || generation !== faceCameraGeneration) {
       stream.getTracks().forEach(track => track.stop());
       return;
@@ -3680,6 +3723,8 @@ async function startFaceCamera() {
     await vid.play();
     if (!faceEnabled || generation !== faceCameraGeneration) return;
     document.getElementById('new-patient-btn').disabled = false;
+    const camPlaceholder = document.getElementById('cam-placeholder');
+    if (camPlaceholder) camPlaceholder.hidden = true;
     stream.getVideoTracks().forEach(track => track.addEventListener('ended', () => {
       if (generation !== faceCameraGeneration) return;
       stopFaceCamera();
@@ -4651,8 +4696,20 @@ if (autoStartToggle) {
     }
   });
 }
-if (!pairedDevice && autoStartEnabled && new URLSearchParams(location.search).get('autostart') !== '0') {
+async function maybeAutoStartCamera() {
+  try {
+    if (navigator.permissions?.query) {
+      const status = await navigator.permissions.query({name:'camera'});
+      if (status.state === 'denied') {
+        setFaceUi('error', null, cameraErrorMessage({name:'NotAllowedError'}));
+        return;
+      }
+    }
+  } catch {}
   startFaceCamera();
+}
+if (!pairedDevice && autoStartEnabled && new URLSearchParams(location.search).get('autostart') !== '0') {
+  maybeAutoStartCamera();
   enableLiveConversation(false);
 }
 renderCustomGestures();

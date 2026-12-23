@@ -192,7 +192,46 @@ nav {
 #page-medical .card { display: flex; flex-direction: column; min-height: 0; }
 [data-medical-pane="camera"] { display: grid; grid-template-rows: minmax(0, 1.1fr) minmax(0, .9fr); }
 .camera-card > :not(.cam-stage), .voice-card > *, .chat-compose { flex-shrink: 0; }
-.cam-stage { flex: 1 1 0; min-height: 0; aspect-ratio: auto; }
+.cam-stage { flex: 1 1 0; min-height: 150px; aspect-ratio: auto; background: var(--card2); }
+.cam-placeholder {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 16px;
+  text-align: center;
+  background: linear-gradient(180deg, #f8fafc, #eef2f7);
+  color: var(--text2);
+}
+.cam-ph-icon {
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  background: var(--brand-lt);
+  color: var(--brand);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.cam-placeholder.is-error .cam-ph-icon {
+  background: var(--red-lt);
+  color: var(--red);
+}
+.cam-ph-title {
+  font-size: .92rem;
+  font-weight: 800;
+  color: var(--text);
+}
+.cam-ph-text {
+  max-width: 280px;
+  font-size: .76rem;
+  line-height: 1.45;
+  color: var(--muted);
+}
 .person-row { padding: 8px 12px; gap: 8px; }
 .person-row > div:last-child { min-width: 0; }
 .p-name, .p-sub { overflow-wrap: anywhere; }
@@ -277,6 +316,7 @@ nav {
   .card-head { padding: 8px 10px; }
 }
 @media (max-height: 760px) {
+  .cam-stage { min-height: 0; }
   .page { padding: 8px; }
   .g3, .col { gap: 8px; }
   .voice-hero { height: 60px; min-height: 60px; }

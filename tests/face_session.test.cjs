@@ -235,3 +235,22 @@ test('collapsible nav menu, inline SVG icons, and autostart toggle are wired cle
   assert.equal(navElements.get('nav-menu').classList.contains('is-open'), false);
   assert.equal(navElements.get('nav-menu-btn')['aria-expanded'], 'false');
 });
+
+test('camera retries with basic constraints and shows placeholder retry UI on error', async () => {
+  const session = cameraSession();
+  const calls = [];
+  session.context.navigator.mediaDevices.getUserMedia = async constraints => {
+    calls.push(constraints);
+    if (calls.length === 1) throw Object.assign(new Error('Unsupported resolution'), {name: 'OverconstrainedError'});
+    return {getTracks: () => [{stop() {}, addEventListener() {}}], getVideoTracks: () => [{addEventListener() {}}]};
+  };
+  session.elements.set('face-video', {srcObject: null, play: async () => {}});
+  session.context.initLocalFaceDetector = () => {};
+  session.context.detectFace = () => {};
+  await session.run('startFaceCamera()');
+  assert.equal(calls.length, 2);
+  assert.equal(calls[1].video, true);
+  assert.equal(session.elements.get('cam-placeholder').hidden, true);
+  assert.match(html, /id="cam-placeholder"/);
+  assert.match(html, /id="cam-retry-btn"/);
+});

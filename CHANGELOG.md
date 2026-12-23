@@ -1,5 +1,12 @@
 # RoboMed changes
 
+## v2026.12.23.4 — 2026-12-23
+
+- Replaced the blank dark camera box on standby/error with a themed status overlay (`#cam-placeholder`) showing camera icon, clear Uzbek permission/status guidance and a **Kamerani yoqish / Qayta urinish** action button.
+- Added a `{video: true}` fallback when camera constraints throw `OverconstrainedError` (useful for USB/Pi cameras).
+- Checked `navigator.permissions.query({name: 'camera'})` before auto-starting the camera on boot so denied permissions show clear instructions instead of throwing a blind failure.
+- Passed JS/Python automated checks and confirmed live served assets on `127.0.0.1:1324`. Physical Pi camera permission granting remains a manual browser action.
+
 ## v2026.12.23.3 — 2026-12-23
 
 - Replaced the horizontal top navigation bar with a collapsible **Menu** toggle button and popover dropdown (`#nav-menu`), keeping the active page label, fullscreen button and connection indicator visible in a compact 52 px header.
