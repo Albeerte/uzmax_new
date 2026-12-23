@@ -1,5 +1,12 @@
 # RoboMed changes
 
+## v2026.12.23.1 — 2026-12-23
+
+- Added `AUTOSTART_RPI5_CLOUD.sh install --desktop-autologin` for the Pi API voice profile: an unprivileged boot-time systemd server, automatic desktop login and a Chromium fullscreen kiosk after local health readiness.
+- Preserve the current provider keys/settings, back up modified desktop files, retain Labwc defaults/custom commands and prevent duplicate Chromium launches across Labwc/XDG startup. Disable the previous user offline unit to prevent later port conflicts. Added status and disable commands.
+- Restart crashed server/browser processes, keep a dedicated persistent browser profile and retain normal camera/microphone permission prompts. Reject a busy unmanaged server port instead of killing unrelated processes.
+- Added controlled startup tests and a Linux CI job for native unit/desktop validation and cross-process locks. Physical Raspberry Pi reboot, display and media permissions remain unverified.
+
 ## v2026.12.22.2 — 2026-12-22
 
 - Share the receptionist conversation between speech and typed chat. Remember symptom details, ask one follow-up at a time, and use the configured LLM to interpret conversational Uzbek.

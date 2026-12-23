@@ -1,0 +1,19 @@
+name: RoboMed Pi boot and fullscreen startup
+on:
+  push:
+    branches: [main]
+    paths: ['deploy/cloud/autostart.py', 'deploy/cloud/kiosk.py', 'AUTOSTART_RPI5_CLOUD.sh', 'tests/test_cloud_autostart.py', '.github/workflows/rpi5-startup.yml']
+  pull_request:
+    paths: ['deploy/cloud/autostart.py', 'deploy/cloud/kiosk.py', 'AUTOSTART_RPI5_CLOUD.sh', 'tests/test_cloud_autostart.py', '.github/workflows/rpi5-startup.yml']
+jobs:
+  startup-linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install desktop entry validator
+        run: sudo apt-get update && sudo apt-get install -y desktop-file-utils
+      - name: Check provisioning, native service files and real process locks
+        run: |
+          bash -n AUTOSTART_RPI5_CLOUD.sh
+          python3 -m unittest discover -s tests -p test_cloud_autostart.py -v
