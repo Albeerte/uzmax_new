@@ -78,6 +78,7 @@ class AutostartTests(unittest.TestCase):
         self.assertIn("Restart=always\n", text)
         self.assertIn("WantedBy=multi-user.target", text)
         self.assertIn("UMask=0077", text)
+        self.assertIn('WorkingDirectory=/home/robot/100%% $data "x"\n', text)
         execution = next(line for line in text.splitlines() if line.startswith("ExecStart="))
         self.assertIn("100%% $$data", execution)
         self.assertIn("--port", execution)
@@ -236,9 +237,12 @@ class LinuxStartupTests(unittest.TestCase):
             unit.write_text(startup.service_text(root, pwd.getpwuid(os.getuid()).pw_name, home))
             desktop = home / "robomed-cloud.desktop"
             desktop.write_text(startup.desktop_text(root))
+            failures = []
             for argv in (["systemd-analyze", "verify", str(unit)], ["desktop-file-validate", str(desktop)]):
                 reply = subprocess.run(argv, capture_output=True, text=True, timeout=20)
-                self.assertEqual(reply.returncode, 0, reply.stdout + reply.stderr)
+                if reply.returncode:
+                    failures.append(argv[0] + ": " + reply.stdout + reply.stderr)
+            self.assertEqual(failures, [])
 
 
 if __name__ == "__main__":

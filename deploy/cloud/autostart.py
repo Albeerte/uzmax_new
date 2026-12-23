@@ -39,6 +39,12 @@ def desktop_quote(value):
 
 
 def service_text(root, user, home):
+    # WorkingDirectory is a single path value, not an Exec-style argument list.
+    # Surrounding quotes would become literal path characters in systemd.
+    directory = str(root)
+    if any(c in directory for c in "\r\n\0"):
+        raise ValueError("Newlines are not supported in installation paths")
+    directory = directory.replace("%", "%%")
     command = " ".join(systemd_quote(p, command=True) for p in (
         root / ".venv/bin/python", "-u", root / "deploy/cloud/run.py", "--port", "1324"))
     return (
@@ -46,7 +52,7 @@ def service_text(root, user, home):
         "[Unit]\nDescription=RoboMed API voice server\n"
         "Wants=network-online.target\nAfter=network-online.target\nStartLimitIntervalSec=0\n"
         "\n[Service]\nType=simple\nUser=" + user + "\n"
-        "WorkingDirectory=" + systemd_quote(root) + "\n"
+        "WorkingDirectory=" + directory + "\n"
         "Environment=" + systemd_quote("HOME=" + str(home)) + "\n"
         "Environment=PYTHONUNBUFFERED=1\nUMask=0077\nExecStart=" + command + "\n"
         "Restart=always\nRestartSec=5\nTimeoutStopSec=30\nKillMode=control-group\n"
