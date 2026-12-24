@@ -105,9 +105,11 @@ test('browser sends a full voice turn with no noise focus request or noise contr
   assert.equal(vm.runInContext('awaitingTranscript', context), true);
 });
 
-test('echo guard defaults interrupt off, releases mic during playback, and waits after playback', () => {
+test('echo guard keeps interrupt off with no switch, releases mic during playback, and waits after playback', () => {
   const html = fs.readFileSync(require.resolve('../uzmax_server/static/index.html'), 'utf8');
-  assert.ok(/<input type="checkbox" id="tgl-interrupt">/.test(html));
+  assert.ok(!html.includes('tgl-interrupt'));
+  assert.ok(!html.includes('Gapni bo‘lish'));
+  assert.ok(!/allowInterrupt\s*=[^=]/.test(html.replace('let liveMode = false, allowInterrupt = false;', '')));
   assert.ok(html.includes('let liveMode = false, allowInterrupt = false;'));
   assert.ok(html.includes('else releaseMic();'));
   const snippet = html.slice(html.indexOf('function cancelPlayback()'), html.indexOf('function commitAssistantText()'));

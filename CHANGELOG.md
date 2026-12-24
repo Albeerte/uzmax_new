@@ -1,5 +1,10 @@
 # RoboMed changes
 
+## v2026.12.24.2 — 2026-12-24
+
+- Removed the **Gapni bo‘lish** switch from the voice card at the owner's request. Voice interruption is now always off in the dashboard: the microphone stays closed while the robot speaks. The Menu, its pages and all other controls are unchanged.
+- Passed 27 browser and 44 server tests, and confirmed in headless Chrome that the Menu opens all six pages. Physical Raspberry Pi testing remains unverified.
+
 ## v2026.12.24.1 — 2026-12-24
 
 - Fixed the robot stopping itself when **Gapni bo‘lish** is on: during playback the browser now measures its own speech output, learns how strongly it reaches the microphone, and interrupts only for speech at least twice as loud as that echo. Voice interruption is unavailable for the first 0.8 s of each answer, and a quiet visitor may not interrupt a loud speaker.

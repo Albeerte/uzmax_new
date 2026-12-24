@@ -876,10 +876,6 @@
               <label class="tgl"><input type="checkbox" id="tgl-live"><span class="tgl-track"></span></label>
               Jonli suhbat
             </label>
-            <label class="tgl-group">
-              <label class="tgl"><input type="checkbox" id="tgl-interrupt"><span class="tgl-track"></span></label>
-              Gapni bo‘lish
-            </label>
           </div>
         </div>
 
@@ -3057,15 +3053,6 @@ document.getElementById('tgl-live').addEventListener('change', function() {
     resetVoiceSession();
   } else {
     startRec();
-  }
-});
-document.getElementById('tgl-interrupt').addEventListener('change', function() {
-  allowInterrupt = this.checked;
-  sendChatJson({type:'set_settings',live_mode:liveMode,allow_interrupt:allowInterrupt});
-  if (isAgentSpeaking) {
-    if (liveMode && allowInterrupt) startRec();
-    else releaseMic();
-    micState('speaking');
   }
 });
 function setLang(lang) {
