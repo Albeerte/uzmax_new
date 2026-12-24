@@ -84,7 +84,7 @@ test('browser sends a full voice turn with no noise focus request or noise contr
   const context = vm.createContext({
     VoiceGate, console,
     audioCtx: {sampleRate:16000},
-    isAgentSpeaking:false, liveMode:true,
+    isAgentSpeaking:false, liveMode:true, postPlaybackMicTimer:null,
     document: {getElementById(id) {
       assert.notEqual(id, 'gemini-focus');
       assert.notEqual(id, 'focus-status');
@@ -115,6 +115,7 @@ test('echo guard defaults interrupt off, releases mic during playback, and waits
   let started = 0;
   const ctx = vm.createContext({
     POST_PLAYBACK_COOLDOWN_MS: 650,
+    audioCtx: {outputLatency: .1},
     liveMode: true,
     isListening: false,
     isAgentSpeaking: true,
@@ -139,7 +140,181 @@ test('echo guard defaults interrupt off, releases mic during playback, and waits
   vm.runInContext('finishAssistantPlayback()', ctx);
   assert.equal(started, 0);
   assert.equal(timers.length, 1);
-  assert.equal(timers[0].ms, 650);
+  assert.equal(timers[0].ms, 750);
   timers[0].fn();
   assert.equal(started, 1);
+});
+
+// Runs the shipped browser voice code against a simulated clock, speaker and room.
+// `room(level)` is the microphone level caused by the robot's own delayed playback.
+function liveRoom({interrupt = false, latency = .02, echo = 0} = {}) {
+  const html = fs.readFileSync(require.resolve('../uzmax_server/static/index.html'), 'utf8');
+  const source = html.slice(html.indexOf('let ws = null, audioCtx'), html.indexOf('function chatMsg(role'));
+  let now = 0, openMics = 0, visitor = 0;
+  const jobs = [], sent = [], played = [], elements = new Map();
+  const later = (fn, ms) => { const job = {at: now + ms, fn}; jobs.push(job); return job; };
+  const speakerLevel = at => {
+    const source = played.find(s => at >= s.from && at < s.to);
+    return source ? source.level : 0;
+  };
+  class FakeAudioContext {
+    constructor() {
+      Object.assign(this, {sampleRate:48000, state:'running', destination:{}, outputLatency:latency});
+    }
+    get currentTime() { return now / 1000; }
+    createBuffer(_, length, rate) {
+      const data = new Float32Array(length);
+      return {duration: length / rate, getChannelData: () => data};
+    }
+    createBufferSource() {
+      const source = {
+        connect: node => node,
+        start(at) {
+          source.from = at * 1000;
+          source.to = source.from + source.buffer.duration * 1000;
+          source.level = Math.abs(source.buffer.getChannelData()[0]);
+          played.push(source);
+          source.job = later(() => source.onended?.(), source.to - now);
+        },
+        stop() { source.to = Math.min(source.to, now); source.job.dead = true; },
+      };
+      return source;
+    }
+    createAnalyser() {
+      return {fftSize:2048, connect: node => node, getFloatTimeDomainData: out => out.fill(speakerLevel(now))};
+    }
+    createGain() { return {gain:{}, connect() {}, disconnect() {}}; }
+    createBiquadFilter() { return {frequency:{}, connect: node => node}; }
+    createMediaStreamSource() { return {connect: node => node, disconnect() {}}; }
+    createScriptProcessor(size) {
+      const node = {connect() {}, disconnect() { node.dead = true; }};
+      const frameMs = size / 48;
+      const tick = () => {
+        if (node.dead) return;
+        const level = Math.max(.001, visitor, speakerLevel(now - latency * 1000) * echo);
+        node.onaudioprocess?.({inputBuffer:{getChannelData: () => new Float32Array(size).fill(level)}});
+        later(tick, frameMs);
+      };
+      later(tick, frameMs);
+      return node;
+    }
+  }
+  class FakeSocket {
+    constructor() { this.readyState = 1; }
+    send(data) { if (typeof data === 'string') sent.push({at: now, ...JSON.parse(data)}); }
+  }
+  FakeSocket.OPEN = 1;
+  const context = vm.createContext({
+    console, VoiceGate, AudioContext: FakeAudioContext, WebSocket: FakeSocket, WS_ORIGIN: 'robot',
+    location: {protocol:'http:'}, window: {}, performance: {now: () => now},
+    atob: text => Buffer.from(text, 'base64').toString('latin1'),
+    setTimeout: later, clearTimeout: job => { if (job) job.dead = true; },
+    document: {getElementById(id) {
+      if (!elements.has(id)) elements.set(id, {
+        style:{}, textContent:'', value:'uz-UZ', setAttribute() {},
+        classList:{add() {}, remove() {}, contains: () => false},
+      });
+      return elements.get(id);
+    }},
+    navigator: {mediaDevices:{async getUserMedia() {
+      openMics++;
+      const track = {stop() { openMics--; }};
+      return {getTracks: () => [track], getAudioTracks: () => [track]};
+    }}},
+    HospitalUI: {resetChat() {}, renderGuidance() {}, onGuidance() {}},
+    chatMsg() {}, updateDirectionVitals() {}, disableUnavailableMicrophone() {},
+    downsampleTo16k: samples => samples,
+    registrationSessionId: null, activeKnownPersonId: null, faceIdentityRevision: 0,
+  });
+  vm.runInContext(`${source}\nliveMode = true; allowInterrupt = ${interrupt}; wsInit(); ws.onopen();`, context);
+  const settle = async () => { for (let i = 0; i < 12; i++) await Promise.resolve(); };
+  const receive = async message => {
+    await vm.runInContext('ws', context).onmessage({data: JSON.stringify(message)});
+    await settle();
+  };
+  const room = {
+    receive,
+    openMics: () => openMics,
+    heard: () => sent.filter(message => message.type === 'start_speech').map(message => message.at),
+    visitorSpeaks: level => { visitor = level; },
+    robotSpeaking: () => vm.runInContext('isAgentSpeaking', context),
+    async run(ms) {
+      const end = now + ms;
+      await settle();
+      for (;;) {
+        const job = jobs.filter(j => !j.dead && j.at <= end).sort((a, b) => a.at - b.at)[0];
+        if (!job) break;
+        jobs.splice(jobs.indexOf(job), 1);
+        now = Math.max(now, job.at);
+        job.fn();
+        await settle();
+      }
+      now = end;
+    },
+    // Half-second chunks: quiet and loud syllables, as in real speech.
+    async robotAnswers(levels) {
+      await receive({type:'response_started', response_id:1});
+      for (const level of levels) {
+        const pcm = new Int16Array(12000).fill(level * 32767);
+        await receive({type:'tts_chunk', response_id:1, sample_rate:24000,
+          audio: Buffer.from(pcm.buffer).toString('base64')});
+      }
+      await receive({type:'llm_done', response_id:1, text:'Javob'});
+      await receive({type:'tts_end', response_id:1});
+      await receive({type:'ready_to_listen'});
+    },
+  };
+  return room;
+}
+const ANSWER = [.08, .12, .05, .15, .09, .16, .06, .14];
+
+test('with interruption on, the robot does not stop on its own loudspeaker', async () => {
+  for (const latency of [.02, .3]) for (const echo of [.3, .6, 1]) {
+    const room = liveRoom({interrupt:true, latency, echo});
+    await room.run(300);
+    await room.robotAnswers(ANSWER);
+    await room.run(3500);
+    assert.deepEqual(room.heard(), [], `latency ${latency}, echo ${echo}`);
+    assert.equal(room.robotSpeaking(), true);
+    await room.run(4000);
+    assert.deepEqual(room.heard(), [], `tail: latency ${latency}, echo ${echo}`);
+    assert.equal(room.openMics(), 1);
+  }
+});
+
+test('with interruption on, a visitor speaking clearly over the robot still stops it', async () => {
+  const room = liveRoom({interrupt:true, echo:.3});
+  await room.run(300);
+  await room.robotAnswers(ANSWER);
+  await room.run(2000);
+  room.visitorSpeaks(.2);
+  await room.run(500);
+  assert.equal(room.heard().length, 1);
+  assert.equal(room.robotSpeaking(), false);
+});
+
+test('the microphone comes back after the server cancels an answer or a cooldown', async () => {
+  for (const moment of [1500, 4300]) {
+    const room = liveRoom({echo:.6});
+    await room.run(300);
+    await room.robotAnswers(ANSWER);
+    await room.run(moment);
+    assert.equal(room.openMics(), 0);
+    await room.receive({type:'interrupt', reset_input:true});
+    await room.run(1500);
+    assert.equal(room.openMics(), 1, `interrupt at ${moment} ms`);
+    assert.deepEqual(room.heard(), []);
+    room.visitorSpeaks(.05);
+    await room.run(500);
+    assert.equal(room.heard().length, 1);
+  }
+});
+
+test('a slow speaker output does not leak the end of an answer into the microphone', async () => {
+  const room = liveRoom({latency:.9, echo:.6});
+  await room.run(300);
+  await room.robotAnswers(ANSWER);
+  await room.run(8000);
+  assert.deepEqual(room.heard(), []);
+  assert.equal(room.openMics(), 1);
 });

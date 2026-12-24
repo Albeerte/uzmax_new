@@ -6,7 +6,7 @@
   <title>RoboMed — Medical + Robot Control</title>
   <link rel="stylesheet" href="/static/hospital.css?v=1">
   <script src="/static/hospital.js?v=2" defer></script>
-  <script src="/static/voice-gate.js?v=5"></script>
+  <script src="/static/voice-gate.js?v=6"></script>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><defs><linearGradient id='g' x1='0' y1='0' x2='1' y2='1'><stop stop-color='%230284c7'/><stop offset='1' stop-color='%237c3aed'/></linearGradient></defs><rect width='32' height='32' rx='8' fill='url(%23g)'/><rect x='7' y='11' width='18' height='13' rx='4' fill='none' stroke='white' stroke-width='2.2'/><path d='M16 6v5' stroke='white' stroke-width='2.2' stroke-linecap='round'/><circle cx='12.5' cy='17.5' r='1.7' fill='white'/><circle cx='19.5' cy='17.5' r='1.7' fill='white'/></svg>">
 
   <style>
@@ -2302,6 +2302,7 @@ let audioQ = [], playingAudio = false, currentRespId = null;
 let liveMode = false, allowInterrupt = false;
 let postPlaybackMicTimer = null;
 const POST_PLAYBACK_COOLDOWN_MS = 650;
+let speakerTap = null, speakerLevels = [];
 let manualMode = false, openingMic = false, micRevision = 0, awaitingTranscript = false;
 let faceStartedVoice = false, voicePaused = false;
 const voiceGate = new VoiceGate();
@@ -2497,6 +2498,8 @@ function wsInit() {
         }
         if (m.clear_queue) updateDirectionVitals();
         micState(isListening ? 'listening' : 'idle');
+        // No answer may follow (for example, the visitor's face was lost briefly).
+        if (liveMode && !voiceGate.active) listenAfterPlayback();
         break;
       case 'ready_to_listen':
         pendingAutoListen = true;
@@ -2569,7 +2572,12 @@ function getStreamText() {
 }
 
 async function ensureCtx() {
-  if (!audioCtx) audioCtx = new AudioContext({ sampleRate:48000 });
+  if (!audioCtx) {
+    audioCtx = new AudioContext({ sampleRate:48000 });
+    // All robot speech passes through this tap so its echo can be recognised.
+    speakerTap = audioCtx.createAnalyser();
+    speakerTap.connect(audioCtx.destination);
+  }
   if (audioCtx.state === 'suspended') await audioCtx.resume();
 }
 function pcm16ToAudioBuffer(arrayBuffer, sampleRate) {
@@ -2605,18 +2613,34 @@ function finishAssistantPlayback() {
   playingAudio = false;
   isAgentSpeaking = false;
   currentRespId = null;
-  voiceGate.reset();
-  clearTimeout(postPlaybackMicTimer);
-  postPlaybackMicTimer = null;
   micState(isListening ? 'listening' : 'idle');
-  if (liveMode) {
-    pendingAutoListen = true;
-    // Wait for speaker tail/room echo to decay before reopening the mic.
-    postPlaybackMicTimer = setTimeout(() => {
-      postPlaybackMicTimer = null;
-      maybeAutoListen();
-    }, POST_PLAYBACK_COOLDOWN_MS);
-  }
+  if (liveMode) listenAfterPlayback();
+}
+
+// Speech is still audible for the output latency plus the room tail after a source
+// ends, so wait for both before reopening the mic or trusting quiet sounds.
+function listenAfterPlayback() {
+  pendingAutoListen = true;
+  clearTimeout(postPlaybackMicTimer);
+  postPlaybackMicTimer = setTimeout(() => {
+    postPlaybackMicTimer = null;
+    maybeAutoListen();
+  }, POST_PLAYBACK_COOLDOWN_MS + speakerLatencyMs());
+}
+
+function speakerLatencyMs() {
+  return (audioCtx?.outputLatency || 0) * 1000;
+}
+
+// Loudest robot speech that can still be reaching the microphone.
+function recentSpeakerLevel() {
+  const wave = new Float32Array(speakerTap.fftSize);
+  speakerTap.getFloatTimeDomainData(wave);
+  const now = performance.now();
+  speakerLevels.push({at:now, level:wave.reduce((sum,v) => sum + Math.abs(v),0) / wave.length});
+  const oldest = now - 600 - speakerLatencyMs();
+  speakerLevels = speakerLevels.filter(entry => entry.at >= oldest);
+  return Math.max(...speakerLevels.map(entry => entry.level));
 }
 
 function commitAssistantText() {
@@ -2712,7 +2736,7 @@ async function scheduleAudioPlayback() {
     try {
       const src = audioCtx.createBufferSource();
       src.buffer = pcm16ToAudioBuffer(chunk.buffer, chunk.sampleRate);
-      src.connect(audioCtx.destination);
+      src.connect(speakerTap);
       const startAt = Math.max(playbackNextAt, audioCtx.currentTime + 0.01);
       src.onended = () => completeAudioSource(src);
       activeAudioSources.push(src);
@@ -2820,7 +2844,9 @@ function processMicFrame(samples) {
   const down = downsampleTo16k(samples, audioCtx.sampleRate);
   const pcm = new Int16Array(down.length);
   for (let i=0;i<down.length;i++) pcm[i]=Math.max(-32768, Math.min(32767, down[i]*32767));
-  const turn = voiceGate.frame(level, samples.length * 1000 / audioCtx.sampleRate, pcm.buffer, isAgentSpeaking);
+  const playing = isAgentSpeaking || Boolean(postPlaybackMicTimer);
+  const turn = voiceGate.frame(level, samples.length * 1000 / audioCtx.sampleRate, pcm.buffer, playing,
+    playing ? recentSpeakerLevel() : 0);
   if (!turn) return;
   if (turn.start) {
     // Ordered WebSocket frames let start_speech cancel the old generation before PCM arrives.

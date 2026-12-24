@@ -1,5 +1,12 @@
 # RoboMed changes
 
+## v2026.12.24.1 — 2026-12-24
+
+- Fixed the robot stopping itself when **Gapni bo‘lish** is on: during playback the browser now measures its own speech output, learns how strongly it reaches the microphone, and interrupts only for speech at least twice as loud as that echo. Voice interruption is unavailable for the first 0.8 s of each answer, and a quiet visitor may not interrupt a loud speaker.
+- Fixed a v2026.12.23.6 regression that left live chat deaf when the server cancelled an answer without starting another (visitor's face lost or changed, registration cancelled): the microphone now reopens after the echo cooldown.
+- Added the reported speaker output latency to the 650 ms cooldown, and kept the stricter playback threshold during it, so the end of an answer is not heard as a new request.
+- Passed 27 browser and 100 server tests (2 Linux-only autostart tests skipped on Windows). In headless Chrome with a recorded synthetic answer and simulated room echo, the previous build stopped itself after about 0.4 s while this one finished the full 13 s answer and still yielded to a louder simulated visitor. Physical Raspberry Pi speaker and microphone testing remains unverified.
+
 ## v2026.12.23.6 — 2026-12-23
 
 - Prevented the robot from hearing its own TTS output: defaulted **Gapni bo‘lish** (`allowInterrupt`) to off for speakerphone kiosk use, released the microphone completely on `response_started` when interruption is off, reset `VoiceGate` buffers, and added a 650 ms post-playback echo cooldown before reopening the mic.
