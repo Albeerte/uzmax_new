@@ -167,6 +167,8 @@ class KioskTests(unittest.TestCase):
         self.assertIn("--user-data-dir=/home/robot/.config/robomed-cloud-chromium", argv)
         self.assertEqual(argv[-1], "http://127.0.0.1:1324/")
         self.assertNotIn("--incognito", argv)
+        # A locked desktop keyring must not open its password dialog over the robot screen.
+        self.assertIn("--password-store=basic", argv)
         self.assertFalse(any("fake" in p or "no-sandbox" in p or "disable-web-security" in p for p in argv))
 
     def execute_kiosk(self, *, duplicate=False, ready=True, exits=(0,)):

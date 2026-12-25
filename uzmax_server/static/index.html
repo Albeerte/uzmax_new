@@ -2291,7 +2291,7 @@ async function saveSettings(){
 // ═══════════════════════════════════════════════════════════════
 //  WEBSOCKET — Voice AI
 // ═══════════════════════════════════════════════════════════════
-let ws = null, audioCtx = null, mediaStream = null, processor = null, micSource = null, micMuteGain = null;
+let ws = null, audioCtx = null, micCtx = null, mediaStream = null, processor = null, micSource = null, micMuteGain = null;
 let pendingChatMessages = [];
 let isListening = false, isAgentSpeaking = false;
 let audioQ = [], playingAudio = false, currentRespId = null;
@@ -2458,7 +2458,8 @@ function wsInit() {
           const buf = new Uint8Array(raw.length);
           for (let i=0;i<raw.length;i++) buf[i]=raw.charCodeAt(i);
           audioQ.push({ buffer:buf.buffer, sampleRate:m.sample_rate || 48000 });
-          if (!playingAudio) playNext();
+          // Queue right behind the current sentence; waiting for it to end leaves a gap.
+          playNext();
         }
         break;
       case 'tts_text':
@@ -2569,7 +2570,8 @@ function getStreamText() {
 
 async function ensureCtx() {
   if (!audioCtx) {
-    audioCtx = new AudioContext({ sampleRate:48000 });
+    // Chrome's default 10 ms buffer is unreliable on Linux sound servers; speech can wait 0.1 s.
+    audioCtx = new AudioContext({ sampleRate:48000, latencyHint:0.1 });
     // All robot speech passes through this tap so its echo can be recognised.
     speakerTap = audioCtx.createAnalyser();
     speakerTap.connect(audioCtx.destination);
@@ -2725,7 +2727,8 @@ async function scheduleAudioPlayback() {
 
   playingAudio = true;
   await ensureCtx();
-  playbackNextAt = Math.max(playbackNextAt || 0, audioCtx.currentTime + 0.015);
+  // Start after the buffer being rendered now; a late start would overlap the next sentence.
+  playbackNextAt = Math.max(playbackNextAt || 0, audioCtx.currentTime + (audioCtx.baseLatency || 0) + 0.02);
 
   while (audioQ.length && activeAudioSources.length < 8) {
     const chunk = audioQ.shift();
@@ -2793,18 +2796,21 @@ async function startRec() {
     }
     mediaStream = stream;
     voiceGate.reset();
-    micSource = audioCtx.createMediaStreamSource(stream);
-    micMuteGain = audioCtx.createGain();
+    // Small regular frames need their own context. releaseMic() closes it, so its
+    // small-buffer output never shares the sound device with the robot's speech.
+    micCtx = new AudioContext({ sampleRate:48000 });
+    micSource = micCtx.createMediaStreamSource(stream);
+    micMuteGain = micCtx.createGain();
     micMuteGain.gain.value = 0;
-    processor = audioCtx.createScriptProcessor(2048,1,1);
-    const high = audioCtx.createBiquadFilter(), low = audioCtx.createBiquadFilter();
+    processor = micCtx.createScriptProcessor(2048,1,1);
+    const high = micCtx.createBiquadFilter(), low = micCtx.createBiquadFilter();
     high.type = 'highpass';
     high.frequency.value = 120;
     low.type = 'lowpass';
     low.frequency.value = 5500;
     micSource.connect(high).connect(low).connect(processor);
     processor.connect(micMuteGain);
-    micMuteGain.connect(audioCtx.destination);
+    micMuteGain.connect(micCtx.destination);
     isListening = true;
     micState(isAgentSpeaking ? 'speaking' : 'listening');
     const openedAt = performance.now();
@@ -2837,11 +2843,11 @@ function processMicFrame(samples) {
   const level = samples.reduce((sum,v) => sum + Math.abs(v),0) / samples.length;
   document.getElementById('vol-bar').style.width = Math.min(level*320,100)+'%';
   document.getElementById('vol-wrap').style.opacity='1';
-  const down = downsampleTo16k(samples, audioCtx.sampleRate);
+  const down = downsampleTo16k(samples, micCtx.sampleRate);
   const pcm = new Int16Array(down.length);
   for (let i=0;i<down.length;i++) pcm[i]=Math.max(-32768, Math.min(32767, down[i]*32767));
   const playing = isAgentSpeaking || Boolean(postPlaybackMicTimer);
-  const turn = voiceGate.frame(level, samples.length * 1000 / audioCtx.sampleRate, pcm.buffer, playing,
+  const turn = voiceGate.frame(level, samples.length * 1000 / micCtx.sampleRate, pcm.buffer, playing,
     playing ? recentSpeakerLevel() : 0);
   if (!turn) return;
   if (turn.start) {
@@ -2872,6 +2878,7 @@ function releaseMic() {
   if (processor) { processor.onaudioprocess=null; processor.disconnect(); processor=null; }
   if (micSource) { micSource.disconnect(); micSource=null; }
   if (micMuteGain) { micMuteGain.disconnect(); micMuteGain=null; }
+  if (micCtx) { micCtx.close(); micCtx=null; }
   if (mediaStream) { mediaStream.getTracks().forEach(track => track.stop()); mediaStream=null; }
   document.getElementById('vol-bar').style.width='0';
   document.getElementById('vol-wrap').style.opacity='.35';

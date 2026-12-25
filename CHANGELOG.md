@@ -1,5 +1,12 @@
 # RoboMed changes
 
+## v2026.12.25.1 — 2026-12-25
+
+- Robot speech now plays through its own audio stream with a 100 ms buffer instead of the browser's 10 ms default, and the microphone's stream is closed while the robot talks. On the owner's Raspberry Pi 5 YouTube played cleanly, but two videos show answers going silent mid-word while the page kept playing them to the end.
+- Sentences that arrive while the robot is already talking are queued immediately, which removes a 13–19 ms gap between them.
+- The kiosk starts Chromium with `--password-store=basic`, so desktop autologin no longer opens the **Unlock Keyring** password dialog over the robot screen.
+- Passed 29 browser and 196 server tests (2 Linux-only autostart tests skipped on Windows). In desktop Chrome each three-part answer played without gaps, and microphone capture lost no more audio than before. The dropout itself could not be reproduced on Windows, so the fix is unverified on the Raspberry Pi; low supply voltage or USB resets remain possible causes if words are still cut.
+
 ## v2026.12.24.2 — 2026-12-24
 
 - Removed the **Gapni bo‘lish** switch from the voice card at the owner's request. Voice interruption is now always off in the dashboard: the microphone stays closed while the robot speaks. The Menu, its pages and all other controls are unchanged.

@@ -34,7 +34,9 @@ def wait_for_server(timeout=0):
 def browser_argv(browser, home):
     return [browser, "--user-data-dir=" + str(home / ".config/robomed-cloud-chromium"),
             "--kiosk", "--start-fullscreen", "--no-first-run", "--no-default-browser-check",
-            "--autoplay-policy=no-user-gesture-required", URL]
+            "--autoplay-policy=no-user-gesture-required",
+            # Desktop autologin leaves the keyring locked; its password dialog would cover the robot.
+            "--password-store=basic", URL]
 
 
 def run(home, timeout=0):

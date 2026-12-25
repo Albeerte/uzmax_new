@@ -83,7 +83,7 @@ test('browser sends a full voice turn with no noise focus request or noise contr
   const elements = new Map();
   const context = vm.createContext({
     VoiceGate, console,
-    audioCtx: {sampleRate:16000},
+    micCtx: {sampleRate:16000},
     isAgentSpeaking:false, liveMode:true, postPlaybackMicTimer:null,
     document: {getElementById(id) {
       assert.notEqual(id, 'gemini-focus');
@@ -153,22 +153,26 @@ function liveRoom({interrupt = false, latency = .02, echo = 0} = {}) {
   const html = fs.readFileSync(require.resolve('../uzmax_server/static/index.html'), 'utf8');
   const source = html.slice(html.indexOf('let ws = null, audioCtx'), html.indexOf('function chatMsg(role'));
   let now = 0, openMics = 0, visitor = 0;
-  const jobs = [], sent = [], played = [], elements = new Map();
+  const jobs = [], sent = [], played = [], contexts = [], elements = new Map();
   const later = (fn, ms) => { const job = {at: now + ms, fn}; jobs.push(job); return job; };
   const speakerLevel = at => {
     const source = played.find(s => at >= s.from && at < s.to);
     return source ? source.level : 0;
   };
   class FakeAudioContext {
-    constructor() {
-      Object.assign(this, {sampleRate:48000, state:'running', destination:{}, outputLatency:latency});
+    constructor(options) {
+      Object.assign(this, {sampleRate:48000, state:'running', destination:{}, outputLatency:latency,
+        baseLatency:.1, options, speaks:false, listens:false});
+      contexts.push(this);
     }
+    async close() { this.state = 'closed'; }
     get currentTime() { return now / 1000; }
     createBuffer(_, length, rate) {
       const data = new Float32Array(length);
       return {duration: length / rate, getChannelData: () => data};
     }
     createBufferSource() {
+      this.speaks = true;
       const source = {
         connect: node => node,
         start(at) {
@@ -189,6 +193,7 @@ function liveRoom({interrupt = false, latency = .02, echo = 0} = {}) {
     createBiquadFilter() { return {frequency:{}, connect: node => node}; }
     createMediaStreamSource() { return {connect: node => node, disconnect() {}}; }
     createScriptProcessor(size) {
+      this.listens = true;
       const node = {connect() {}, disconnect() { node.dead = true; }};
       const frameMs = size / 48;
       const tick = () => {
@@ -235,7 +240,7 @@ function liveRoom({interrupt = false, latency = .02, echo = 0} = {}) {
     await settle();
   };
   const room = {
-    receive,
+    receive, contexts, played,
     openMics: () => openMics,
     heard: () => sent.filter(message => message.type === 'start_speech').map(message => message.at),
     visitorSpeaks: level => { visitor = level; },
@@ -319,4 +324,33 @@ test('a slow speaker output does not leak the end of an answer into the micropho
   await room.run(8000);
   assert.deepEqual(room.heard(), []);
   assert.equal(room.openMics(), 1);
+});
+
+test('speech uses a large speaker buffer and has the sound device to itself', async () => {
+  const room = liveRoom({echo:.6});
+  await room.run(300);
+  const open = () => room.contexts.filter(ctx => ctx.state !== 'closed');
+  assert.equal(open().filter(ctx => ctx.listens).length, 1);
+  await room.robotAnswers(ANSWER);
+  await room.run(2000);
+  assert.equal(room.robotSpeaking(), true);
+  assert.equal(open().length, 1, 'only the speech context may stay open while the robot talks');
+  assert.ok(open()[0].speaks && !open()[0].listens);
+  // The browser default is about 10 ms, which a busy Raspberry Pi cannot keep filled.
+  assert.ok(open()[0].options.latencyHint >= .1);
+  await room.run(6000);
+  const mic = open().filter(ctx => ctx.listens);
+  assert.equal(mic.length, 1, 'the microphone context comes back after the answer');
+  assert.equal(mic[0].options.latencyHint, undefined);
+});
+
+test('speech is scheduled beyond the buffer being rendered so sentences never overlap', async () => {
+  const room = liveRoom();
+  await room.run(300);
+  await room.robotAnswers(ANSWER);
+  assert.ok(room.played[0].from >= 300 + 100, `first sound at ${room.played[0].from} ms`);
+  await room.run(8000);
+  assert.equal(room.played.length, ANSWER.length);
+  for (let i = 1; i < room.played.length; i++)
+    assert.ok(Math.abs(room.played[i].from - room.played[i - 1].to) < 1);
 });
